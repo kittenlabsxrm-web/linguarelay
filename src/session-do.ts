@@ -1,0 +1,820 @@
+import { DurableObject } from "cloudflare:workers";
+import {
+  advanceTurnVersion,
+  buildScopedFollowupBrief,
+  computeGapSummary,
+  consumePendingWhisper,
+  createCustomSlot,
+  createPresetSlots,
+  enqueueWhisper,
+  evaluateShortNoticeOutcome,
+  reconcileSlotsFromUtterance,
+  TASK_PRESETS,
+} from "./checklist";
+import { generateAgentReply, LATENCY_FILLER_PHRASES, translateForConsole } from "./llm";
+import { isOutboundAllowed, placeTwilioOutboundCall } from "./twilio";
+import type {
+  CallLeg,
+  CallPurpose,
+  ChecklistSlot,
+  Env,
+  TaskCard,
+  TaskSnapshot,
+  TranscriptEntry,
+  TwilioRelayMessage,
+  WhisperCommand,
+  WhisperPriority,
+} from "./types";
+
+export class TaskSessionDO extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.initSchema();
+    });
+  }
+
+  private initSchema(): void {
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS task_state (
+        id TEXT PRIMARY KEY,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS slots (
+        slot_key TEXT PRIMARY KEY,
+        sort_order INTEGER NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS whispers (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS transcripts (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS call_legs (
+        id TEXT PRIMARY KEY,
+        claim_id TEXT UNIQUE NOT NULL,
+        started_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS meta_counters (
+        key TEXT PRIMARY KEY,
+        value INTEGER NOT NULL
+      );
+    `);
+  }
+
+  private readTask(): TaskCard | null {
+    const row = this.ctx.storage.sql
+      .exec<{ data_json: string }>("SELECT data_json FROM task_state LIMIT 1")
+      .toArray()[0];
+    return row ? (JSON.parse(row.data_json) as TaskCard) : null;
+  }
+
+  private writeTask(task: TaskCard): void {
+    this.ctx.storage.sql.exec(
+      "INSERT OR REPLACE INTO task_state (id, data_json) VALUES (?, ?)",
+      task.id,
+      JSON.stringify(task)
+    );
+  }
+
+  private readSlots(): ChecklistSlot[] {
+    return this.ctx.storage.sql
+      .exec<{ data_json: string }>("SELECT data_json FROM slots ORDER BY sort_order ASC")
+      .toArray()
+      .map((r) => JSON.parse(r.data_json) as ChecklistSlot);
+  }
+
+  private writeSlots(slots: ChecklistSlot[]): void {
+    this.ctx.storage.sql.exec("DELETE FROM slots");
+    slots.forEach((slot, idx) => {
+      this.ctx.storage.sql.exec(
+        "INSERT INTO slots (slot_key, sort_order, data_json) VALUES (?, ?, ?)",
+        slot.key,
+        idx,
+        JSON.stringify(slot)
+      );
+    });
+  }
+
+  private readWhispers(): WhisperCommand[] {
+    return this.ctx.storage.sql
+      .exec<{ data_json: string }>("SELECT data_json FROM whispers ORDER BY created_at ASC")
+      .toArray()
+      .map((r) => JSON.parse(r.data_json) as WhisperCommand);
+  }
+
+  private writeWhispers(whispers: WhisperCommand[]): void {
+    this.ctx.storage.sql.exec("DELETE FROM whispers");
+    for (const w of whispers) {
+      this.ctx.storage.sql.exec(
+        "INSERT INTO whispers (id, created_at, data_json) VALUES (?, ?, ?)",
+        w.id,
+        w.createdAt,
+        JSON.stringify(w)
+      );
+    }
+  }
+
+  private readTranscripts(): TranscriptEntry[] {
+    return this.ctx.storage.sql
+      .exec<{ data_json: string }>("SELECT data_json FROM transcripts ORDER BY created_at ASC")
+      .toArray()
+      .map((r) => JSON.parse(r.data_json) as TranscriptEntry);
+  }
+
+  private appendTranscript(entry: TranscriptEntry): void {
+    this.ctx.storage.sql.exec(
+      "INSERT OR REPLACE INTO transcripts (id, created_at, data_json) VALUES (?, ?, ?)",
+      entry.id,
+      entry.timestamp,
+      JSON.stringify(entry)
+    );
+  }
+
+  private updateTranscriptTranslation(id: string, translatedText: string, translatedLanguage: string): void {
+    const row = this.ctx.storage.sql
+      .exec<{ data_json: string }>("SELECT data_json FROM transcripts WHERE id = ?", id)
+      .toArray()[0];
+    if (!row) return;
+    const entry = JSON.parse(row.data_json) as TranscriptEntry;
+    entry.translatedText = translatedText;
+    entry.translatedLanguage = translatedLanguage;
+    this.appendTranscript(entry);
+    this.broadcastUi({ type: "snapshot", snapshot: this.buildSnapshot() });
+  }
+
+  private readCallLegs(): CallLeg[] {
+    return this.ctx.storage.sql
+      .exec<{ data_json: string }>("SELECT data_json FROM call_legs ORDER BY started_at ASC")
+      .toArray()
+      .map((r) => JSON.parse(r.data_json) as CallLeg);
+  }
+
+  private writeCallLeg(leg: CallLeg): void {
+    this.ctx.storage.sql.exec(
+      "INSERT OR REPLACE INTO call_legs (id, claim_id, started_at, data_json) VALUES (?, ?, ?, ?)",
+      leg.id,
+      leg.claimId,
+      leg.startedAt,
+      JSON.stringify(leg)
+    );
+  }
+
+  private buildSnapshot(): TaskSnapshot {
+    const task = this.readTask();
+    if (!task) {
+      throw new Error("Task not initialized");
+    }
+    const slots = this.readSlots();
+    const whispers = this.readWhispers();
+    const transcripts = this.readTranscripts();
+    const callLegs = this.readCallLegs();
+    return {
+      task,
+      slots,
+      whispers,
+      transcripts,
+      callLegs,
+      gapSummary: computeGapSummary(slots),
+      followupBrief: buildScopedFollowupBrief(task, slots),
+    };
+  }
+
+  private broadcastUi(payload: unknown): void {
+    const raw = JSON.stringify(payload);
+    for (const ws of this.ctx.getWebSockets("ui")) {
+      try {
+        ws.send(raw);
+      } catch {
+        // Ignore stale socket
+      }
+    }
+  }
+
+  private sendToTwilio(payload: Record<string, unknown>): void {
+    const raw = JSON.stringify(payload);
+    for (const ws of this.ctx.getWebSockets("twilio")) {
+      try {
+        ws.send(raw);
+      } catch {
+        // Ignore stale socket
+      }
+    }
+  }
+
+  async initTask(input: {
+    id: string;
+    presetId?: string;
+    title?: string;
+    businessName?: string;
+    targetPhone?: string;
+    nativeLanguage?: string;
+    targetLanguage?: string;
+    requesterName?: string;
+    budgetCapUsd?: number | null;
+    maxShiftMinutes?: number;
+    windowMinutes?: number;
+    customSlots?: Array<{ label: string; requirement?: string; kind?: ChecklistSlot["kind"] }>;
+  }): Promise<TaskSnapshot> {
+    const now = new Date().toISOString();
+    const preset = TASK_PRESETS.find((p) => p.id === input.presetId) ?? TASK_PRESETS[0];
+    const task: TaskCard = {
+      id: input.id,
+      title: input.title?.trim() || preset.title,
+      businessName: input.businessName?.trim() || preset.businessName,
+      targetPhone: input.targetPhone?.trim() || "+14155550199",
+      presetId: preset.id,
+      nativeLanguage: input.nativeLanguage || "zh-CN",
+      targetLanguage: input.targetLanguage || "en-US",
+      requesterName: input.requesterName?.trim() || "Alex",
+      budgetCapUsd: input.budgetCapUsd ?? preset.budgetCapUsd,
+      turnVersion: 1,
+      activeCallLegId: null,
+      activeMode: "idle",
+      shortNotice: {
+        windowMinutes: input.windowMinutes ?? 60,
+        maxShiftMinutes: input.maxShiftMinutes ?? 30,
+        scheduledAt: null,
+        outcome: "not_scheduled",
+        summary: null,
+        proposedShiftMinutes: null,
+      },
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const slots =
+      input.customSlots && input.customSlots.length > 0
+        ? input.customSlots.map((s) => createCustomSlot(s, now))
+        : createPresetSlots(preset.id, now);
+
+    this.writeTask(task);
+    this.writeSlots(slots);
+    this.writeWhispers([]);
+    this.ctx.storage.sql.exec("DELETE FROM transcripts");
+    this.ctx.storage.sql.exec("DELETE FROM call_legs");
+
+    return this.buildSnapshot();
+  }
+
+  async getSnapshot(): Promise<TaskSnapshot | null> {
+    if (!this.readTask()) return null;
+    return this.buildSnapshot();
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.headers.get("Upgrade") !== "websocket") {
+      return new Response("Expected WebSocket upgrade", { status: 426 });
+    }
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+
+    if (url.pathname.startsWith("/ws/twilio/")) {
+      this.ctx.acceptWebSocket(server, ["twilio"]);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (url.pathname.startsWith("/ws/ui/")) {
+      this.ctx.acceptWebSocket(server, ["ui"]);
+      if (this.readTask()) {
+        server.send(JSON.stringify({ type: "snapshot", snapshot: this.buildSnapshot() }));
+      }
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return new Response("Not found", { status: 404 });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const text = typeof message === "string" ? message : new TextDecoder().decode(message);
+    const tags = this.ctx.getTags(ws);
+
+    if (tags.includes("twilio")) {
+      await this.handleTwilioMessage(text);
+      return;
+    }
+
+    // Physical channel isolation: browser UI messages can ONLY submit private whispers,
+    // never write directly to Twilio TTS sockets.
+    if (tags.includes("ui")) {
+      try {
+        const parsed = JSON.parse(text) as {
+          type?: string;
+          text?: string;
+          priority?: WhisperPriority;
+        };
+        if (parsed.type === "whisper" && parsed.text) {
+          await this.submitWhisper(parsed.text, parsed.priority ?? "normal");
+        }
+      } catch {
+        // Ignore malformed UI message
+      }
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    try {
+      ws.close(code, reason);
+    } catch {
+      // Already closed
+    }
+  }
+
+  private async handleTwilioMessage(raw: string): Promise<void> {
+    let msg: TwilioRelayMessage;
+    try {
+      msg = JSON.parse(raw) as TwilioRelayMessage;
+    } catch {
+      return;
+    }
+
+    const task = this.readTask();
+    if (!task) return;
+
+    if (msg.type === "setup") {
+      const legId = task.activeCallLegId;
+      if (legId) {
+        const legs = this.readCallLegs();
+        const leg = legs.find((l) => l.id === legId);
+        if (leg) {
+          leg.status = "in_progress";
+          leg.callSid = msg.callSid ?? leg.callSid;
+          this.writeCallLeg(leg);
+        }
+      }
+      this.broadcastUi({ type: "snapshot", snapshot: this.buildSnapshot() });
+      return;
+    }
+
+    if (msg.type === "interrupt") {
+      task.turnVersion = advanceTurnVersion(task.turnVersion);
+      task.updatedAt = new Date().toISOString();
+      this.writeTask(task);
+      this.appendTranscript({
+        id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+        callLegId: task.activeCallLegId ?? "call_default",
+        speaker: "system",
+        originalText: `Caller interrupted agent output (turn invalidated -> v${task.turnVersion}).`,
+        originalLanguage: "en-US",
+        translatedText: null,
+        translatedLanguage: null,
+        turnVersion: task.turnVersion,
+        timestamp: task.updatedAt,
+      });
+      this.broadcastUi({ type: "snapshot", snapshot: this.buildSnapshot() });
+      return;
+    }
+
+    if (msg.type === "prompt" && msg.voicePrompt) {
+      await this.processCalleeUtterance(msg.voicePrompt, "twilio");
+      return;
+    }
+
+    if (msg.type === "dtmf" && msg.digit) {
+      this.appendTranscript({
+        id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+        callLegId: task.activeCallLegId ?? "call_default",
+        speaker: "system",
+        originalText: `DTMF digit received: ${msg.digit}`,
+        originalLanguage: "en-US",
+        translatedText: null,
+        translatedLanguage: null,
+        turnVersion: task.turnVersion,
+        timestamp: new Date().toISOString(),
+      });
+      this.broadcastUi({ type: "snapshot", snapshot: this.buildSnapshot() });
+    }
+  }
+
+  async submitWhisper(text: string, priority: WhisperPriority = "normal"): Promise<TaskSnapshot> {
+    const task = this.readTask();
+    if (!task) throw new Error("Task not initialized");
+    const now = new Date().toISOString();
+
+    const updated = enqueueWhisper(this.readWhispers(), {
+      id: `wh_${crypto.randomUUID().slice(0, 8)}`,
+      text: text.trim() || priority,
+      nativeLanguage: task.nativeLanguage,
+      priority,
+      nowIso: now,
+    });
+    this.writeWhispers(updated);
+
+    if (priority === "urgent_stop") {
+      task.turnVersion = advanceTurnVersion(task.turnVersion);
+      task.updatedAt = now;
+      this.writeTask(task);
+      this.sendToTwilio({ type: "text", token: "", last: true });
+      this.appendTranscript({
+        id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+        callLegId: task.activeCallLegId ?? "call_default",
+        speaker: "system",
+        originalText: "Immediate control: Stopped current agent turn.",
+        originalLanguage: "en-US",
+        translatedText: null,
+        translatedLanguage: null,
+        turnVersion: task.turnVersion,
+        timestamp: now,
+      });
+    } else if (priority === "end_call") {
+      task.turnVersion = advanceTurnVersion(task.turnVersion);
+      task.activeMode = "idle";
+      task.updatedAt = now;
+      this.writeTask(task);
+      this.sendToTwilio({ type: "end", handoffData: "user_ended" });
+      await this.finishActiveCall("completed", "Ended by requester via console");
+    }
+
+    const snap = this.buildSnapshot();
+    this.broadcastUi({ type: "snapshot", snapshot: snap });
+    return snap;
+  }
+
+  async startCall(opts: {
+    purpose: CallPurpose;
+    mode: "simulator" | "twilio";
+    toNumber?: string;
+    originUrl: string;
+    claimId?: string;
+  }): Promise<TaskSnapshot> {
+    const task = this.readTask();
+    if (!task) throw new Error("Task not initialized");
+    const now = new Date().toISOString();
+    const targetNumber = opts.toNumber?.trim() || task.targetPhone;
+    const claimId = opts.claimId || `${opts.purpose}_${Date.now()}`;
+
+    // Idempotency guard: prevent duplicate call legs with identical claimId
+    const existingByClaim = this.readCallLegs().find((l) => l.claimId === claimId);
+    if (existingByClaim) {
+      return this.buildSnapshot();
+    }
+
+    const slots = this.readSlots();
+    const followupBrief = buildScopedFollowupBrief(task, slots);
+    const scopedKeys =
+      opts.purpose === "followup"
+        ? followupBrief.slotKeys
+        : slots.map((s) => s.key);
+
+    const openingLine =
+      opts.purpose === "followup"
+        ? followupBrief.openingLine
+        : opts.purpose === "short_notice"
+          ? `Hello, this is the AI assistant calling for ${task.requesterName} for a quick short-notice confirmation. Are we still confirmed as scheduled?`
+          : `Hello, this is LinguaRelay, an AI assistant calling on behalf of ${task.requesterName} to confirm a ${task.title}. Is now a good time for a quick confirmation?`;
+
+    const brief =
+      opts.purpose === "followup"
+        ? followupBrief.prompt
+        : opts.purpose === "short_notice"
+          ? `Short-notice confirmation check (authorized max shift: ${task.shortNotice.maxShiftMinutes} min).`
+          : `Initial call to confirm all ${slots.length} required items.`;
+
+    const leg: CallLeg = {
+      id: `leg_${crypto.randomUUID().slice(0, 8)}`,
+      claimId,
+      purpose: opts.purpose,
+      status: opts.mode === "simulator" ? "simulated" : "pending",
+      callSid: null,
+      toNumber: targetNumber,
+      scopedSlotKeys: scopedKeys,
+      brief,
+      startedAt: now,
+      endedAt: null,
+      error: null,
+    };
+
+    if (opts.mode === "twilio") {
+      const allow = isOutboundAllowed(targetNumber, this.env);
+      if (!allow.ok) {
+        leg.status = "failed";
+        leg.error = allow.reason ?? "Outbound blocked";
+        leg.endedAt = now;
+        this.writeCallLeg(leg);
+        throw new Error(leg.error);
+      }
+      // Persist leg BEFORE calling Twilio to guarantee idempotency across retries
+      this.writeCallLeg(leg);
+      task.activeCallLegId = leg.id;
+      task.activeMode = "twilio";
+      task.targetPhone = targetNumber;
+      task.updatedAt = now;
+      this.writeTask(task);
+
+      const twimlUrl = `${opts.originUrl}/twilio/voice?taskId=${encodeURIComponent(task.id)}&legId=${encodeURIComponent(leg.id)}`;
+      const statusUrl = `${opts.originUrl}/twilio/status?taskId=${encodeURIComponent(task.id)}&legId=${encodeURIComponent(leg.id)}`;
+
+      try {
+        const placed = await placeTwilioOutboundCall(this.env, {
+          to: targetNumber,
+          twimlUrl,
+          statusCallbackUrl: statusUrl,
+        });
+        leg.callSid = placed.callSid;
+        leg.status = "queued";
+        this.writeCallLeg(leg);
+      } catch (err) {
+        leg.status = "failed";
+        leg.error = err instanceof Error ? err.message : "Twilio call failed";
+        leg.endedAt = new Date().toISOString();
+        this.writeCallLeg(leg);
+        task.activeMode = "idle";
+        task.activeCallLegId = null;
+        this.writeTask(task);
+        throw err;
+      }
+    } else {
+      this.writeCallLeg(leg);
+      task.activeCallLegId = leg.id;
+      task.activeMode = "simulator";
+      task.targetPhone = targetNumber;
+      task.updatedAt = now;
+      this.writeTask(task);
+    }
+
+    const entryId = `tr_${crypto.randomUUID().slice(0, 8)}`;
+    this.appendTranscript({
+      id: entryId,
+      callLegId: leg.id,
+      speaker: "agent",
+      originalText: openingLine,
+      originalLanguage: task.targetLanguage,
+      translatedText: null,
+      translatedLanguage: null,
+      turnVersion: task.turnVersion,
+      timestamp: now,
+    });
+
+    if (task.targetLanguage !== task.nativeLanguage) {
+      this.ctx.waitUntil(
+        translateForConsole(this.env, openingLine, task.targetLanguage, task.nativeLanguage).then(
+          (translated) => this.updateTranscriptTranslation(entryId, translated, task.nativeLanguage)
+        )
+      );
+    }
+
+    const snap = this.buildSnapshot();
+    this.broadcastUi({ type: "snapshot", snapshot: snap });
+    return snap;
+  }
+
+  async processCalleeUtterance(
+    calleeText: string,
+    channel: "simulator" | "twilio" = "simulator"
+  ): Promise<TaskSnapshot> {
+    const task = this.readTask();
+    if (!task) throw new Error("Task not initialized");
+    const now = new Date().toISOString();
+    const legId = task.activeCallLegId ?? "leg_default";
+    const legs = this.readCallLegs();
+    const activeLeg = legs.find((l) => l.id === legId);
+    const purpose: CallPurpose = activeLeg?.purpose ?? "initial";
+    const turnStarted = task.turnVersion;
+
+    const calleeEntryId = `tr_${crypto.randomUUID().slice(0, 8)}`;
+    this.appendTranscript({
+      id: calleeEntryId,
+      callLegId: legId,
+      speaker: "callee",
+      originalText: calleeText,
+      originalLanguage: task.targetLanguage,
+      translatedText: null,
+      translatedLanguage: null,
+      turnVersion: turnStarted,
+      timestamp: now,
+    });
+
+    // Reconcile slots deterministically from callee evidence ONLY
+    const reconciledSlots = reconcileSlotsFromUtterance(
+      this.readSlots(),
+      "callee",
+      calleeText,
+      legId,
+      now
+    );
+    this.writeSlots(reconciledSlots);
+
+    if (purpose === "short_notice") {
+      task.shortNotice = evaluateShortNoticeOutcome({
+        policy: task.shortNotice,
+        callStatus: "completed",
+        calleeText,
+      });
+      this.writeTask(task);
+    }
+
+    // Consume pending private whisper (if any) without ever leaking raw text to TTS
+    const { consumed, whispers } = consumePendingWhisper(this.readWhispers(), now);
+    this.writeWhispers(whispers);
+
+    // Kick off non-blocking translation for browser console
+    if (task.targetLanguage !== task.nativeLanguage) {
+      this.ctx.waitUntil(
+        translateForConsole(this.env, calleeText, task.targetLanguage, task.nativeLanguage).then(
+          (translated) => this.updateTranscriptTranslation(calleeEntryId, translated, task.nativeLanguage)
+        )
+      );
+    }
+
+    const history = this.readTranscripts()
+      .filter((t) => t.speaker === "agent" || t.speaker === "callee")
+      .map((t) => ({
+        role: (t.speaker === "agent" ? "assistant" : "user") as "assistant" | "user",
+        content: t.originalText,
+      }));
+
+    // Optional latency filler notice on slow LLM path
+    let replyResult = await generateAgentReply(this.env, {
+      task,
+      slots: reconciledSlots,
+      calleeText,
+      appliedWhisper: consumed,
+      purpose,
+      history,
+    });
+
+    // Re-read task to check if caller interrupted during generation (stale turn guard)
+    const latestTask = this.readTask();
+    if (!latestTask || latestTask.turnVersion !== turnStarted) {
+      return this.buildSnapshot();
+    }
+
+    if (!replyResult.text) {
+      replyResult = {
+        text: LATENCY_FILLER_PHRASES[task.targetLanguage] ?? LATENCY_FILLER_PHRASES["en-US"],
+        usedFallback: true,
+      };
+    }
+
+    if (channel === "twilio") {
+      this.sendToTwilio({ type: "text", token: replyResult.text, last: true });
+    }
+
+    const agentEntryId = `tr_${crypto.randomUUID().slice(0, 8)}`;
+    const replyTime = new Date().toISOString();
+    this.appendTranscript({
+      id: agentEntryId,
+      callLegId: legId,
+      speaker: "agent",
+      originalText: replyResult.text,
+      originalLanguage: task.targetLanguage,
+      translatedText: null,
+      translatedLanguage: null,
+      turnVersion: latestTask.turnVersion,
+      timestamp: replyTime,
+    });
+
+    if (task.targetLanguage !== task.nativeLanguage) {
+      this.ctx.waitUntil(
+        translateForConsole(
+          this.env,
+          replyResult.text,
+          task.targetLanguage,
+          task.nativeLanguage
+        ).then((translated) =>
+          this.updateTranscriptTranslation(agentEntryId, translated, task.nativeLanguage)
+        )
+      );
+    }
+
+    const snap = this.buildSnapshot();
+    this.broadcastUi({ type: "snapshot", snapshot: snap });
+    return snap;
+  }
+
+  async finishActiveCall(
+    status: "completed" | "no_answer" | "busy" | "voicemail" | "failed",
+    reason?: string
+  ): Promise<TaskSnapshot> {
+    const task = this.readTask();
+    if (!task) throw new Error("Task not initialized");
+    const now = new Date().toISOString();
+
+    if (task.activeCallLegId) {
+      const legs = this.readCallLegs();
+      const leg = legs.find((l) => l.id === task.activeCallLegId);
+      if (leg) {
+        leg.status = status;
+        leg.endedAt = now;
+        if (reason) leg.error = reason;
+        this.writeCallLeg(leg);
+
+        if (leg.purpose === "short_notice" && status !== "completed") {
+          task.shortNotice = evaluateShortNoticeOutcome({
+            policy: task.shortNotice,
+            callStatus: status,
+          });
+        }
+      }
+    }
+
+    task.activeMode = "idle";
+    task.activeCallLegId = null;
+    task.updatedAt = now;
+    this.writeTask(task);
+
+    const summary = computeGapSummary(this.readSlots());
+    this.appendTranscript({
+      id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+      callLegId: "system",
+      speaker: "system",
+      originalText:
+        status === "completed"
+          ? `Call ended (${reason ?? "completed"}). Audit: ${summary.confirmed}/${summary.total} confirmed.`
+          : `Call did not reach a live confirmation (${status}). Unresolved items remain open.`,
+      originalLanguage: "en-US",
+      translatedText: null,
+      translatedLanguage: null,
+      turnVersion: task.turnVersion,
+      timestamp: now,
+    });
+
+    const snap = this.buildSnapshot();
+    this.broadcastUi({ type: "snapshot", snapshot: snap });
+    return snap;
+  }
+
+  async scheduleShortNoticeCheck(opts: {
+    delaySeconds: number;
+    maxShiftMinutes: number;
+    mode: "simulator" | "twilio";
+    originUrl: string;
+  }): Promise<TaskSnapshot> {
+    const task = this.readTask();
+    if (!task) throw new Error("Task not initialized");
+    const runAt = Date.now() + Math.max(2, opts.delaySeconds) * 1000;
+    task.shortNotice = {
+      ...task.shortNotice,
+      maxShiftMinutes: opts.maxShiftMinutes,
+      scheduledAt: new Date(runAt).toISOString(),
+      outcome: "scheduled",
+      summary: `Short-notice confirmation scheduled in ${Math.max(2, opts.delaySeconds)}s (auto-approve shift <= ${opts.maxShiftMinutes} min).`,
+    };
+    task.updatedAt = new Date().toISOString();
+    this.writeTask(task);
+
+    await this.ctx.storage.put("pending_short_notice", {
+      claimId: `sn_${runAt}`,
+      mode: opts.mode,
+      originUrl: opts.originUrl,
+    });
+    await this.ctx.storage.setAlarm(runAt);
+
+    const snap = this.buildSnapshot();
+    this.broadcastUi({ type: "snapshot", snapshot: snap });
+    return snap;
+  }
+
+  async alarm(): Promise<void> {
+    const pending = await this.ctx.storage.get<{
+      claimId: string;
+      mode: "simulator" | "twilio";
+      originUrl: string;
+    }>("pending_short_notice");
+    if (!pending) return;
+    await this.ctx.storage.delete("pending_short_notice");
+
+    try {
+      await this.startCall({
+        purpose: "short_notice",
+        mode: pending.mode,
+        originUrl: pending.originUrl,
+        claimId: pending.claimId,
+      });
+    } catch (err) {
+      await this.finishActiveCall(
+        "failed",
+        err instanceof Error ? err.message : "Short-notice call failed"
+      );
+    }
+  }
+
+  async handleTwilioStatusCallback(legId: string, callStatus: string): Promise<void> {
+    const normalized = callStatus.toLowerCase();
+    if (normalized === "completed") {
+      await this.finishActiveCall("completed", "Completed via Twilio");
+    } else if (normalized === "no-answer") {
+      await this.finishActiveCall("no_answer", "No answer");
+    } else if (normalized === "busy") {
+      await this.finishActiveCall("busy", "Line busy");
+    } else if (normalized === "failed" || normalized === "canceled") {
+      await this.finishActiveCall("failed", `Twilio status: ${normalized}`);
+    } else {
+      const legs = this.readCallLegs();
+      const leg = legs.find((l) => l.id === legId);
+      if (leg) {
+        leg.status = normalized === "ringing" ? "ringing" : "in_progress";
+        this.writeCallLeg(leg);
+        this.broadcastUi({ type: "snapshot", snapshot: this.buildSnapshot() });
+      }
+    }
+  }
+}

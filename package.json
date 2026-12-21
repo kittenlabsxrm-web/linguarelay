@@ -1,0 +1,20 @@
+{
+  "name": "linguarelay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cross-language and accessible AI phone accountability proxy built on Twilio ConversationRelay and Cloudflare Durable Objects.",
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250109.0",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "wrangler": "^3.101.0"
+  }
+}

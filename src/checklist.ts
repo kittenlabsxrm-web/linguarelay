@@ -1,0 +1,619 @@
+import type {
+  ChecklistSlot,
+  ShortNoticeOutcome,
+  ShortNoticePolicy,
+  TaskCard,
+  WhisperCommand,
+  WhisperPriority,
+} from "./types";
+
+export interface TaskPreset {
+  id: string;
+  title: string;
+  businessName: string;
+  budgetCapUsd: number | null;
+  slots: Array<{
+    key: string;
+    label: string;
+    requirement: string;
+    kind: ChecklistSlot["kind"];
+  }>;
+}
+
+export const TASK_PRESETS: TaskPreset[] = [
+  {
+    id: "pet-grooming",
+    title: "Dog Bath & Grooming Appointment",
+    businessName: "Paws & Suds Grooming",
+    budgetCapUsd: 80,
+    slots: [
+      {
+        key: "appointment_time",
+        label: "Thursday Afternoon Slot",
+        requirement: "Confirm an exact date and time on Thursday afternoon",
+        kind: "time",
+      },
+      {
+        key: "large_dog_accepted",
+        label: "Large Dog Accepted",
+        requirement: "Confirm they accept a 65 lb Golden Retriever",
+        kind: "boolean",
+      },
+      {
+        key: "total_price",
+        label: "Total Price <= $80",
+        requirement: "Confirm total price including any large-dog surcharge is at most $80",
+        kind: "price",
+      },
+      {
+        key: "cancellation_policy",
+        label: "Cancellation Policy",
+        requirement: "Confirm the cancellation notice window and any fee",
+        kind: "policy",
+      },
+    ],
+  },
+  {
+    id: "auto-service",
+    title: "Brake & Oil Checkup",
+    businessName: "Bayview Auto Care",
+    budgetCapUsd: 160,
+    slots: [
+      {
+        key: "appointment_time",
+        label: "Friday Morning Slot",
+        requirement: "Confirm exact drop-off time on Friday morning",
+        kind: "time",
+      },
+      {
+        key: "total_price",
+        label: "All-in Quote <= $160",
+        requirement: "Confirm parts and labor total is at most $160",
+        kind: "price",
+      },
+      {
+        key: "loaner_wait",
+        label: "Turnaround Time",
+        requirement: "Confirm same-day completion time",
+        kind: "time",
+      },
+      {
+        key: "cancellation_policy",
+        label: "Reschedule Policy",
+        requirement: "Confirm reschedule rules without fee",
+        kind: "policy",
+      },
+    ],
+  },
+  {
+    id: "restaurant-booking",
+    title: "Quiet Indoor Dinner Table",
+    businessName: "Cedar Table Bistro",
+    budgetCapUsd: null,
+    slots: [
+      {
+        key: "appointment_time",
+        label: "Saturday 7:00 PM Table",
+        requirement: "Confirm exact reservation time for 4 guests",
+        kind: "time",
+      },
+      {
+        key: "seating_type",
+        label: "Indoor Quiet Seating",
+        requirement: "Confirm indoor table away from the bar",
+        kind: "boolean",
+      },
+      {
+        key: "dietary_note",
+        label: "Nut-Free Accommodation",
+        requirement: "Confirm kitchen can handle a severe peanut allergy",
+        kind: "policy",
+      },
+      {
+        key: "cancellation_policy",
+        label: "Hold / No-Show Fee",
+        requirement: "Confirm grace period and any cancellation fee",
+        kind: "policy",
+      },
+    ],
+  },
+];
+
+export const LANGUAGE_OPTIONS = [
+  { code: "en-US", label: "English (US)" },
+  { code: "zh-CN", label: "Chinese (Mandarin)" },
+  { code: "ja-JP", label: "Japanese" },
+  { code: "es-US", label: "Spanish (US)" },
+  { code: "ko-KR", label: "Korean" },
+];
+
+export function createPresetSlots(presetId: string, nowIso = new Date().toISOString()): ChecklistSlot[] {
+  const preset = TASK_PRESETS.find((p) => p.id === presetId) ?? TASK_PRESETS[0];
+  return preset.slots.map((s) => ({
+    id: `slot_${s.key}`,
+    key: s.key,
+    label: s.label,
+    requirement: s.requirement,
+    kind: s.kind,
+    status: "unasked",
+    confirmedValue: null,
+    evidenceQuote: null,
+    evidenceSpeaker: null,
+    evidenceTimestamp: null,
+    evidenceCallLegId: null,
+    proposedChange: null,
+    conflictHistory: [],
+    updatedAt: nowIso,
+  }));
+}
+
+export function createCustomSlot(
+  input: { key?: string; label: string; requirement?: string; kind?: ChecklistSlot["kind"] },
+  nowIso = new Date().toISOString()
+): ChecklistSlot {
+  const key = (input.key || input.label)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "")
+    .slice(0, 32) || `slot_${Date.now()}`;
+  return {
+    id: `slot_${key}`,
+    key,
+    label: input.label.trim(),
+    requirement: (input.requirement || input.label).trim(),
+    kind: input.kind ?? "custom",
+    status: "unasked",
+    confirmedValue: null,
+    evidenceQuote: null,
+    evidenceSpeaker: null,
+    evidenceTimestamp: null,
+    evidenceCallLegId: null,
+    proposedChange: null,
+    conflictHistory: [],
+    updatedAt: nowIso,
+  };
+}
+
+const HEDGE_PATTERNS = [
+  /\b(maybe|probably|possibly|might|should be fine|should work|around|roughly|approximately|i think|not sure|depends|check later|tentative|base price|starting at|before tax|plus fee|surcharge depends|cannot guarantee)\b/i,
+  /(可能|大概|差不多|应该可以|不确定|看情况|基础价|起步价|另外算|还没定)/,
+];
+
+const CONFIRM_PATTERNS = [
+  /\b(confirm|confirmed|booked|reserved|yes,? we (do|can|accept|have)|total is|all-in|includes|including|exact|we accept large dogs|no fee|free cancellation|24 hours?|48 hours?|12 hours?)\b/i,
+  /(确认|已预约|没问题|可以|包含|总价|总共|免费取消|小时前)/,
+];
+
+const NEGATIVE_PATTERNS = [
+  /\b(don't accept|do not accept|no large dogs|fully booked|no availability|cannot do|can't do|unavailable|closed)\b/i,
+  /(不接受|约满了|没有位置|做不了|关门)/,
+];
+
+export function isHedgedLanguage(text: string): boolean {
+  return HEDGE_PATTERNS.some((re) => re.test(text));
+}
+
+export interface SlotUpdateCandidate {
+  slotKey: string;
+  speaker: "agent" | "callee" | "user_whisper";
+  quote: string;
+  extractedValue: string;
+  hedged?: boolean;
+  explicitlyConfirmed?: boolean;
+  timestamp: string;
+  callLegId: string;
+}
+
+/**
+ * Deterministic evidence-backed slot reconciliation.
+ * Rules:
+ * 1. Only callee evidence can mark a slot confirmed or ambiguous. User whispers never count as confirmation.
+ * 2. Hedged wording (probably, maybe, around, base price, starting at) forces status = "ambiguous".
+ * 3. Contradicting an already-confirmed value on a follow-up forces status = "conflict" instead of silently overwriting.
+ */
+export function applyEvidenceToSlot(
+  slot: ChecklistSlot,
+  candidate: SlotUpdateCandidate
+): ChecklistSlot {
+  if (candidate.speaker !== "callee") {
+    return slot;
+  }
+  const quote = candidate.quote.trim();
+  if (!quote) {
+    return slot;
+  }
+
+  const hedged = candidate.hedged ?? isHedgedLanguage(quote);
+  const confirmed = !hedged && (candidate.explicitlyConfirmed ?? true);
+
+  if (!confirmed) {
+    return {
+      ...slot,
+      status: slot.status === "confirmed" ? "conflict" : "ambiguous",
+      proposedChange: candidate.extractedValue,
+      evidenceQuote: quote,
+      evidenceSpeaker: "callee",
+      evidenceTimestamp: candidate.timestamp,
+      evidenceCallLegId: candidate.callLegId,
+      updatedAt: candidate.timestamp,
+    };
+  }
+
+  if (
+    slot.status === "confirmed" &&
+    slot.confirmedValue &&
+    normalizeValue(slot.confirmedValue) !== normalizeValue(candidate.extractedValue)
+  ) {
+    return {
+      ...slot,
+      status: "conflict",
+      proposedChange: candidate.extractedValue,
+      conflictHistory: [
+        ...slot.conflictHistory,
+        {
+          previousValue: slot.confirmedValue,
+          previousQuote: slot.evidenceQuote ?? "",
+          newValue: candidate.extractedValue,
+          newQuote: quote,
+          timestamp: candidate.timestamp,
+        },
+      ],
+      evidenceQuote: quote,
+      evidenceSpeaker: "callee",
+      evidenceTimestamp: candidate.timestamp,
+      evidenceCallLegId: candidate.callLegId,
+      updatedAt: candidate.timestamp,
+    };
+  }
+
+  return {
+    ...slot,
+    status: "confirmed",
+    confirmedValue: candidate.extractedValue,
+    evidenceQuote: quote,
+    evidenceSpeaker: "callee",
+    evidenceTimestamp: candidate.timestamp,
+    evidenceCallLegId: candidate.callLegId,
+    proposedChange: null,
+    updatedAt: candidate.timestamp,
+  };
+}
+
+function normalizeValue(v: string): string {
+  return v.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Rule-based deterministic extractor so local simulations and zero-key runs
+ * enforce strict quote-to-slot grounding.
+ */
+export function extractDeterministicCandidates(
+  slots: ChecklistSlot[],
+  calleeText: string,
+  callLegId: string,
+  timestamp: string
+): SlotUpdateCandidate[] {
+  const candidates: SlotUpdateCandidate[] = [];
+  const text = calleeText.trim();
+  if (!text) return candidates;
+
+  const hedged = isHedgedLanguage(text);
+  const hasConfirmSignal = CONFIRM_PATTERNS.some((re) => re.test(text));
+  const hasNegativeSignal = NEGATIVE_PATTERNS.some((re) => re.test(text));
+
+  for (const slot of slots) {
+    // Appointment time / slot matching
+    if (
+      slot.kind === "time" &&
+      /(monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}(:\d{2})?\s?(am|pm)|same[- ]day|shift|delay|later|push)/i.test(
+        text
+      )
+    ) {
+      const timeMatch = text.match(
+        /((monday|tuesday|wednesday|thursday|friday|saturday|sunday)[^.,;!?]{0,24})|(\d{1,2}(:\d{2})?\s?(am|pm))/i
+      );
+      const value = timeMatch ? timeMatch[0].trim() : text.slice(0, 48);
+      candidates.push({
+        slotKey: slot.key,
+        speaker: "callee",
+        quote: text,
+        extractedValue: value,
+        hedged: hedged || (!hasConfirmSignal && /(maybe|probably|might|around|should)/i.test(text)),
+        explicitlyConfirmed: !hedged && (hasConfirmSignal || /\bat\s+\d{1,2}(:\d{2})?\s?(am|pm)\b/i.test(text)),
+        timestamp,
+        callLegId,
+      });
+    }
+
+    // Price matching
+    if (slot.kind === "price" && /(\$\s?\d+|\d+\s?(dollars?|usd)|base price|total|quote|surcharge|fee)/i.test(text)) {
+      const priceMatch = text.match(/\$\s?\d+(?:\.\d{2})?/);
+      const explicitAllIn = /\b(all[- ]in|including|includes)\b/i.test(text);
+      const isBaseOnly =
+        /(base price|starting at|before|plus|extra|depends)/i.test(text) ||
+        (/surcharge/i.test(text) && !explicitAllIn);
+      const value = priceMatch
+        ? isBaseOnly
+          ? `Base ${priceMatch[0]} (surcharge unclear)`
+          : `${priceMatch[0]} total`
+        : text.slice(0, 48);
+      candidates.push({
+        slotKey: slot.key,
+        speaker: "callee",
+        quote: text,
+        extractedValue: value,
+        hedged: hedged || isBaseOnly,
+        explicitlyConfirmed: !hedged && !isBaseOnly && hasConfirmSignal && Boolean(priceMatch),
+        timestamp,
+        callLegId,
+      });
+    }
+
+    // Boolean acceptance (large dog, indoor seating, etc.)
+    if (
+      slot.kind === "boolean" &&
+      /(large dog|golden|65\s?lb|big dog|indoor|quiet|away from the bar|patio|table)/i.test(text)
+    ) {
+      const value = hasNegativeSignal
+        ? "Not available / declined"
+        : hedged
+          ? "Unclear / tentative"
+          : "Accepted";
+      candidates.push({
+        slotKey: slot.key,
+        speaker: "callee",
+        quote: text,
+        extractedValue: value,
+        hedged,
+        explicitlyConfirmed: !hedged && (hasConfirmSignal || hasNegativeSignal),
+        timestamp,
+        callLegId,
+      });
+    }
+
+    // Policy (cancellation, allergy, reschedule)
+    if (
+      slot.kind === "policy" &&
+      /(cancel|reschedule|no[- ]show|notice|fee|grace period|allergy|peanut|nut[- ]free|24[- ]hour|48[- ]hour)/i.test(
+        text
+      )
+    ) {
+      const isPolicyClear =
+        /(24[- ]hour|48[- ]hour|12[- ]hour|no fee|free cancellation|\$\d+\s?fee|cannot guarantee|nut[- ]free|separate prep)/i.test(
+          text
+        );
+      const value = isPolicyClear ? text.slice(0, 72) : "Policy mentioned without clear terms";
+      candidates.push({
+        slotKey: slot.key,
+        speaker: "callee",
+        quote: text,
+        extractedValue: value,
+        hedged: hedged || !isPolicyClear,
+        explicitlyConfirmed: !hedged && isPolicyClear,
+        timestamp,
+        callLegId,
+      });
+    }
+  }
+
+  return candidates;
+}
+
+export function reconcileSlotsFromUtterance(
+  slots: ChecklistSlot[],
+  speaker: "agent" | "callee" | "system",
+  text: string,
+  callLegId: string,
+  timestamp: string
+): ChecklistSlot[] {
+  if (speaker !== "callee") {
+    return slots;
+  }
+  const candidates = extractDeterministicCandidates(slots, text, callLegId, timestamp);
+  if (candidates.length === 0) return slots;
+
+  return slots.map((slot) => {
+    const match = candidates.find((c) => c.slotKey === slot.key);
+    if (!match) return slot;
+    return applyEvidenceToSlot(slot, match);
+  });
+}
+
+export function computeGapSummary(slots: ChecklistSlot[]) {
+  const confirmed = slots.filter((s) => s.status === "confirmed").length;
+  const ambiguous = slots.filter((s) => s.status === "ambiguous").length;
+  const conflict = slots.filter((s) => s.status === "conflict").length;
+  const unasked = slots.filter((s) => s.status === "unasked").length;
+  const total = slots.length;
+  return {
+    confirmed,
+    ambiguous,
+    conflict,
+    unasked,
+    total,
+    readyForCompletion: total > 0 && confirmed === total,
+  };
+}
+
+export function buildScopedFollowupBrief(task: TaskCard, slots: ChecklistSlot[]) {
+  const missing = slots.filter((s) => s.status !== "confirmed");
+  if (missing.length === 0) {
+    return {
+      canFollowup: false,
+      slotKeys: [],
+      prompt: "All required checklist items are confirmed with callee evidence.",
+      openingLine: "",
+    };
+  }
+
+  const slotKeys = missing.map((s) => s.key);
+  const itemsText = missing
+    .map((s) => {
+      if (s.status === "conflict") {
+        return `${s.label} (conflicting answers: "${s.confirmedValue ?? "unknown"}" vs "${s.proposedChange ?? "new"}")`;
+      }
+      if (s.status === "ambiguous") {
+        return `${s.label} (needs exact confirmation; previously unclear: "${s.proposedChange ?? s.evidenceQuote ?? "unclear"}")`;
+      }
+      return `${s.label} (not yet asked)`;
+    })
+    .join("; ");
+
+  const confirmedKeep = slots
+    .filter((s) => s.status === "confirmed")
+    .map((s) => `${s.label}=${s.confirmedValue}`)
+    .join(", ");
+
+  const prompt = [
+    `SCOPED FOLLOW-UP CALL for ${task.businessName}.`,
+    `Confirm ONLY these ${missing.length} unresolved item(s): ${itemsText}.`,
+    confirmedKeep
+      ? `DO NOT modify already confirmed items: ${confirmedKeep}.`
+      : "No items are finalized yet.",
+    "Always disclose that you are an AI assistant calling back on behalf of the requester.",
+  ].join(" ");
+
+  const openingLine = `Hi, this is the AI assistant calling back briefly for ${task.requesterName} about our earlier call. We only need to confirm ${missing.length} quick detail${missing.length > 1 ? "s" : ""} without changing the rest of the booking: ${missing.map((m) => m.label).join(" and ")}.`;
+
+  return {
+    canFollowup: true,
+    slotKeys,
+    prompt,
+    openingLine,
+  };
+}
+
+export function enqueueWhisper(
+  existing: WhisperCommand[],
+  input: {
+    id: string;
+    text: string;
+    nativeLanguage: string;
+    priority: WhisperPriority;
+    nowIso: string;
+  }
+): WhisperCommand[] {
+  const updated = existing.map((w) => {
+    if (
+      input.priority === "normal" &&
+      (w.status === "queued" || w.status === "waiting_turn")
+    ) {
+      return {
+        ...w,
+        status: "superseded" as const,
+        note: "Superseded by newer whisper instruction",
+        resolvedAt: input.nowIso,
+      };
+    }
+    return w;
+  });
+
+  const next: WhisperCommand = {
+    id: input.id,
+    text: input.text.trim(),
+    nativeLanguage: input.nativeLanguage,
+    priority: input.priority,
+    status: input.priority === "normal" ? "waiting_turn" : "applied",
+    note:
+      input.priority === "normal"
+        ? "Queued privately for the next agent speaking window (never read verbatim)"
+        : `Immediate control executed: ${input.priority}`,
+    createdAt: input.nowIso,
+    resolvedAt: input.priority === "normal" ? null : input.nowIso,
+  };
+
+  return [...updated, next];
+}
+
+export function consumePendingWhisper(
+  existing: WhisperCommand[],
+  nowIso: string
+): { consumed: WhisperCommand | null; whispers: WhisperCommand[] } {
+  const pendingIndex = existing.findIndex(
+    (w) => w.priority === "normal" && (w.status === "queued" || w.status === "waiting_turn")
+  );
+  if (pendingIndex === -1) {
+    return { consumed: null, whispers: existing };
+  }
+  const target = existing[pendingIndex];
+  const applied: WhisperCommand = {
+    ...target,
+    status: "applied",
+    note: "Applied into agent reasoning for this turn",
+    resolvedAt: nowIso,
+  };
+  const whispers = existing.map((w, idx) => (idx === pendingIndex ? applied : w));
+  return { consumed: applied, whispers };
+}
+
+export interface ShortNoticeEvalInput {
+  policy: ShortNoticePolicy;
+  callStatus: "completed" | "no_answer" | "busy" | "voicemail" | "failed";
+  calleeText?: string;
+  proposedShiftMinutes?: number | null;
+}
+
+/**
+ * Evaluates a short-notice confirmation call.
+ * Critical rule: unanswered/busy/voicemail/failed NEVER imply "original booking stands".
+ */
+export function evaluateShortNoticeOutcome(input: ShortNoticeEvalInput): ShortNoticePolicy {
+  if (input.callStatus !== "completed") {
+    return {
+      ...input.policy,
+      outcome: "unverified",
+      proposedShiftMinutes: null,
+      summary: `Unverified (${input.callStatus}): could not reach a live person. Do not assume the original appointment still stands.`,
+    };
+  }
+
+  const text = (input.calleeText ?? "").trim();
+  const parsedShift =
+    input.proposedShiftMinutes ?? extractShiftMinutes(text);
+
+  if (parsedShift !== null && parsedShift > 0) {
+    if (parsedShift <= input.policy.maxShiftMinutes) {
+      return {
+        ...input.policy,
+        outcome: "reconfirmed",
+        proposedShiftMinutes: parsedShift,
+        summary: `Reconfirmed with a +${parsedShift} min shift (within authorized ${input.policy.maxShiftMinutes} min limit).`,
+      };
+    }
+    return {
+      ...input.policy,
+      outcome: "change_proposed",
+      proposedShiftMinutes: parsedShift,
+      summary: `Provider proposed a +${parsedShift} min shift, which exceeds your ${input.policy.maxShiftMinutes} min authorization. Waiting for your decision.`,
+    };
+  }
+
+  const hedged = isHedgedLanguage(text);
+  const confirmed = !hedged && CONFIRM_PATTERNS.some((re) => re.test(text));
+  const outcome: ShortNoticeOutcome = confirmed ? "reconfirmed" : "unverified";
+
+  return {
+    ...input.policy,
+    outcome,
+    proposedShiftMinutes: null,
+    summary: confirmed
+      ? `Original appointment reconfirmed: "${text}"`
+      : `Unable to confirm unambiguously from response: "${text || "no clear answer"}". Manual decision required.`,
+  };
+}
+
+export function extractShiftMinutes(text: string): number | null {
+  const minMatch = text.match(/\b(\d{1,3})\s*(min|mins|minutes?)\b/i);
+  if (minMatch) return Number.parseInt(minMatch[1], 10);
+  const hrMatch = text.match(/\b(\d(?:\.\d)?)\s*(hour|hours?|hr|hrs)\b/i);
+  if (hrMatch) return Math.round(Number.parseFloat(hrMatch[1]) * 60);
+  return null;
+}
+
+export function advanceTurnVersion(current: number): number {
+  return Math.max(0, current) + 1;
+}
+
+export function isTurnCurrent(activeTurnVersion: number, startedTurnVersion: number): boolean {
+  return activeTurnVersion === startedTurnVersion;
+}

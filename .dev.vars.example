@@ -1,0 +1,22 @@
+# Copy to .dev.vars for local development. NEVER commit .dev.vars.
+# In production, set these with: npx wrangler secret put <NAME>
+
+TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_AUTH_TOKEN=your_twilio_auth_token_here
+TWILIO_PHONE_NUMBER=+15551234567
+
+# Optional access token required for triggering real outbound calls
+DEMO_ACCESS_TOKEN=change-me-demo-token
+
+# Comma-separated E.164 numbers allowed for outbound demo calls (leave empty to block real outbound)
+ALLOWED_OUTBOUND_NUMBERS=+15559876543
+MAX_DAILY_CALLS=20
+
+# Optional OpenAI-compatible LLM endpoint (works with Groq, OpenAI, OpenRouter, Gemini OpenAI-compat)
+# Leave blank to run with the built-in deterministic fallback engine.
+LLM_API_URL=https://api.groq.com/openai/v1/chat/completions
+LLM_API_KEY=
+LLM_MODEL=llama-3.3-70b-versatile
+
+# Optional: set to "true" to enforce X-Twilio-Signature even during local tunnel testing
+ENFORCE_TWILIO_SIGNATURE=true

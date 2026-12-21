@@ -1,0 +1,189 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  advanceTurnVersion,
+  applyEvidenceToSlot,
+  buildScopedFollowupBrief,
+  computeGapSummary,
+  consumePendingWhisper,
+  createPresetSlots,
+  enqueueWhisper,
+  evaluateShortNoticeOutcome,
+  isTurnCurrent,
+  reconcileSlotsFromUtterance,
+} from "../src/checklist.js";
+import type { TaskCard } from "../src/types.js";
+
+const NOW = "2026-12-20T23:00:00.000Z";
+
+function makeTask(): TaskCard {
+  return {
+    id: "task_1",
+    title: "Dog Bath & Grooming Appointment",
+    businessName: "Paws & Suds Grooming",
+    targetPhone: "+14155550199",
+    presetId: "pet-grooming",
+    nativeLanguage: "zh-CN",
+    targetLanguage: "en-US",
+    requesterName: "Alex",
+    budgetCapUsd: 80,
+    turnVersion: 1,
+    activeCallLegId: "leg_1",
+    activeMode: "simulator",
+    shortNotice: {
+      windowMinutes: 60,
+      maxShiftMinutes: 30,
+      scheduledAt: null,
+      outcome: "not_scheduled",
+      summary: null,
+      proposedShiftMinutes: null,
+    },
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+}
+
+test("user whisper input never marks a checklist slot confirmed", () => {
+  const [slot] = createPresetSlots("pet-grooming", NOW);
+  const updated = applyEvidenceToSlot(slot, {
+    slotKey: slot.key,
+    speaker: "user_whisper",
+    quote: "Thursday at 3:00 PM is confirmed",
+    extractedValue: "Thursday 3:00 PM",
+    explicitlyConfirmed: true,
+    timestamp: NOW,
+    callLegId: "leg_1",
+  });
+  assert.equal(updated.status, "unasked");
+  assert.equal(updated.confirmedValue, null);
+});
+
+test("hedged callee wording forces ambiguous status instead of confirmed", () => {
+  const slots = createPresetSlots("pet-grooming", NOW);
+  const after = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "Our base price is $60, though the large dog surcharge depends on coat.",
+    "leg_1",
+    NOW
+  );
+  const priceSlot = after.find((s) => s.key === "total_price");
+  assert.ok(priceSlot);
+  assert.equal(priceSlot.status, "ambiguous");
+  assert.equal(priceSlot.confirmedValue, null);
+  assert.match(priceSlot.proposedChange ?? "", /Base \$60/);
+});
+
+test("contradicting a previously confirmed value flags conflict without overwriting", () => {
+  const slots = createPresetSlots("pet-grooming", NOW);
+  const first = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "Confirmed total is $75 all-in including the large dog surcharge.",
+    "leg_1",
+    NOW
+  );
+  const priceFirst = first.find((s) => s.key === "total_price");
+  assert.equal(priceFirst?.status, "confirmed");
+  assert.equal(priceFirst?.confirmedValue, "$75 total");
+
+  const second = reconcileSlotsFromUtterance(
+    first,
+    "callee",
+    "Total is $95 all-in for large dogs.",
+    "leg_2",
+    "2026-12-20T23:10:00.000Z"
+  );
+  const priceSecond = second.find((s) => s.key === "total_price");
+  assert.equal(priceSecond?.status, "conflict");
+  assert.equal(priceSecond?.confirmedValue, "$75 total");
+  assert.equal(priceSecond?.proposedChange, "$95 total");
+  assert.equal(priceSecond?.conflictHistory.length, 1);
+});
+
+test("scoped follow-up brief covers only unresolved slots and locks confirmed ones", () => {
+  const task = makeTask();
+  let slots = createPresetSlots("pet-grooming", NOW);
+  slots = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "Sure, we can confirm Thursday at 3:00 PM.",
+    "leg_1",
+    NOW
+  );
+  slots = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "Our base price is $60 plus a surcharge depending on size.",
+    "leg_1",
+    NOW
+  );
+
+  const brief = buildScopedFollowupBrief(task, slots);
+  assert.equal(brief.canFollowup, true);
+  assert.deepEqual(brief.slotKeys, ["large_dog_accepted", "total_price", "cancellation_policy"]);
+  assert.match(brief.prompt, /DO NOT modify already confirmed items/i);
+  assert.match(brief.openingLine, /AI assistant/i);
+
+  const summary = computeGapSummary(slots);
+  assert.equal(summary.confirmed, 1);
+  assert.equal(summary.ambiguous, 1);
+  assert.equal(summary.unasked, 2);
+  assert.equal(summary.readyForCompletion, false);
+});
+
+test("whisper queue supersedes stale pending instructions and separates urgent stop", () => {
+  let queue = enqueueWhisper([], {
+    id: "w1",
+    text: "问下周四 2 点",
+    nativeLanguage: "zh-CN",
+    priority: "normal",
+    nowIso: NOW,
+  });
+  queue = enqueueWhisper(queue, {
+    id: "w2",
+    text: "改问周五 3 点",
+    nativeLanguage: "zh-CN",
+    priority: "normal",
+    nowIso: NOW,
+  });
+  assert.equal(queue[0].status, "superseded");
+  assert.equal(queue[1].status, "waiting_turn");
+
+  const { consumed, whispers } = consumePendingWhisper(queue, NOW);
+  assert.equal(consumed?.id, "w2");
+  assert.equal(whispers[1].status, "applied");
+});
+
+test("short-notice confirmation treats no-answer as unverified and excessive shift as change_proposed", () => {
+  const policy = makeTask().shortNotice;
+
+  const noAnswer = evaluateShortNoticeOutcome({
+    policy,
+    callStatus: "no_answer",
+  });
+  assert.equal(noAnswer.outcome, "unverified");
+  assert.match(noAnswer.summary ?? "", /Do not assume/i);
+
+  const smallShift = evaluateShortNoticeOutcome({
+    policy,
+    callStatus: "completed",
+    calleeText: "We need to push it by 20 minutes.",
+  });
+  assert.equal(smallShift.outcome, "reconfirmed");
+
+  const bigShift = evaluateShortNoticeOutcome({
+    policy,
+    callStatus: "completed",
+    calleeText: "Actually we need to push the slot 90 minutes later.",
+  });
+  assert.equal(bigShift.outcome, "change_proposed");
+  assert.equal(bigShift.proposedShiftMinutes, 90);
+});
+
+test("turn version guard invalidates stale LLM responses on barge-in interrupt", () => {
+  const startedTurn = 3;
+  const activeTurn = advanceTurnVersion(startedTurn);
+  assert.equal(isTurnCurrent(activeTurn, startedTurn), false);
+  assert.equal(isTurnCurrent(activeTurn, activeTurn), true);
+});
