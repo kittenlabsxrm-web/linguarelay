@@ -325,8 +325,15 @@ export function extractDeterministicCandidates(
       });
     }
 
-    // Price matching
-    if (slot.kind === "price" && /(\$\s?\d+|\d+\s?(dollars?|usd)|base price|total|quote|surcharge|fee)/i.test(text)) {
+    // Price matching (ignore cancellation / reschedule / no-show fee sentences unless total/quote is explicitly stated)
+    const isCancellationFeeOnly =
+      /\b(cancel(?:lation)?|reschedule|no[- ]show)\b/i.test(text) &&
+      !/\b(total|all[- ]in|base price|quote|starting at)\b/i.test(text);
+    if (
+      slot.kind === "price" &&
+      !isCancellationFeeOnly &&
+      /(\$\s?\d+|\d+\s?(dollars?|usd)|base price|total|quote|surcharge)/i.test(text)
+    ) {
       const priceMatch = text.match(/\$\s?\d+(?:\.\d{2})?/);
       const explicitAllIn = /\b(all[- ]in|including|includes)\b/i.test(text);
       const isBaseOnly =
@@ -349,9 +356,14 @@ export function extractDeterministicCandidates(
       });
     }
 
-    // Boolean acceptance (large dog, indoor seating, etc.)
+    // Boolean acceptance (ignore pure pricing/surcharge mentions that do not address acceptance)
+    const isBooleanAcceptanceContext =
+      /(accept|allow|take|welcome|refuse|decline|don't accept|do not accept|no large dogs|cannot do|can't do|indoor|quiet|away from the bar|patio|available|reserved)/i.test(
+        text
+      );
     if (
       slot.kind === "boolean" &&
+      isBooleanAcceptanceContext &&
       /(large dog|golden|65\s?lb|big dog|indoor|quiet|away from the bar|patio|table)/i.test(text)
     ) {
       const value = hasNegativeSignal

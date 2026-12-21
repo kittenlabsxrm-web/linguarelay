@@ -187,3 +187,51 @@ test("turn version guard invalidates stale LLM responses on barge-in interrupt",
   assert.equal(isTurnCurrent(activeTurn, startedTurn), false);
   assert.equal(isTurnCurrent(activeTurn, activeTurn), true);
 });
+
+test("cancellation fee does not overwrite confirmed total price and base price does not pollute large-dog acceptance", () => {
+  let slots = createPresetSlots("pet-grooming", NOW);
+  slots = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "Sure, we can confirm Thursday at 3:00 PM for your dog.",
+    "leg_1",
+    NOW
+  );
+  slots = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "Our base price is $60, though the large dog surcharge depends on coat.",
+    "leg_1",
+    NOW
+  );
+  assert.equal(slots.find((s) => s.key === "large_dog_accepted")?.status, "unasked");
+  assert.equal(slots.find((s) => s.key === "total_price")?.status, "ambiguous");
+
+  slots = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "Yes, we accept large dogs including 65 lb Golden Retrievers.",
+    "leg_2",
+    NOW
+  );
+  slots = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "Confirmed total is $75 all-in including the large dog surcharge.",
+    "leg_2",
+    NOW
+  );
+  slots = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "Free cancellation with 24 hours notice, otherwise a $20 fee.",
+    "leg_2",
+    NOW
+  );
+
+  const summary = computeGapSummary(slots);
+  assert.equal(summary.confirmed, 4);
+  assert.equal(summary.conflict, 0);
+  assert.equal(slots.find((s) => s.key === "total_price")?.confirmedValue, "$75 total");
+  assert.equal(slots.find((s) => s.key === "cancellation_policy")?.status, "confirmed");
+});
