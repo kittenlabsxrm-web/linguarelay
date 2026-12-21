@@ -3,15 +3,18 @@ import { test } from "node:test";
 import {
   advanceTurnVersion,
   applyEvidenceToSlot,
+  buildDynamicQuickWhispers,
   buildScopedFollowupBrief,
   computeGapSummary,
   consumePendingWhisper,
   createPresetSlots,
+  detectIvrMenuChoice,
   enqueueWhisper,
   evaluateShortNoticeOutcome,
   isTurnCurrent,
   reconcileSlotsFromUtterance,
 } from "../src/checklist.js";
+import { stripThinkTags } from "../src/llm.js";
 import type { TaskCard } from "../src/types.js";
 
 const NOW = "2026-12-20T23:00:00.000Z";
@@ -26,6 +29,7 @@ function makeTask(): TaskCard {
     nativeLanguage: "zh-CN",
     targetLanguage: "en-US",
     requesterName: "Alex",
+    pairingPin: "4821",
     budgetCapUsd: 80,
     turnVersion: 1,
     activeCallLegId: "leg_1",
@@ -234,4 +238,31 @@ test("cancellation fee does not overwrite confirmed total price and base price d
   assert.equal(summary.conflict, 0);
   assert.equal(slots.find((s) => s.key === "total_price")?.confirmedValue, "$75 total");
   assert.equal(slots.find((s) => s.key === "cancellation_policy")?.status, "confirmed");
+});
+
+test("IVR menu detector picks appointments digit for booking calls", () => {
+  const res = detectIvrMenuChoice(
+    "Welcome to Paws and Suds. Press 1 for billing, press 2 for appointments, or press 0 for operator."
+  );
+  assert.ok(res);
+  assert.equal(res.digit, "2");
+});
+
+test("dynamic quick whispers adapt to shift proposals in user native language", () => {
+  const task = makeTask();
+  const slots = createPresetSlots("pet-grooming", NOW);
+  const chips = buildDynamicQuickWhispers(
+    task,
+    slots,
+    "Actually we need to push the slot 90 minutes later today."
+  );
+  assert.equal(chips.length, 3);
+  assert.match(chips[0].label, /90/);
+});
+
+test("stripThinkTags removes hidden reasoning blocks and em-dashes", () => {
+  assert.equal(
+    stripThinkTags("<think>internal plan</think>Sure, Thursday works\u20143 PM."),
+    "Sure, Thursday works-3 PM."
+  );
 });

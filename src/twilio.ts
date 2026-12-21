@@ -66,6 +66,16 @@ ${params}
 </Response>`;
 }
 
+export function buildInboundPinGatherTwiml(actionUrl: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Gather numDigits="4" timeout="12" action="${escapeXml(actionUrl)}" method="POST">
+    <Say voice="Polly.Joanna">Welcome to LinguaRelay. Please enter the 4 digit pairing code shown on your browser console.</Say>
+  </Gather>
+  <Say voice="Polly.Joanna">We did not receive a pairing code. Goodbye.</Say>
+</Response>`;
+}
+
 export function isValidE164(phone: string): boolean {
   return /^\+[1-9]\d{7,14}$/.test(phone.trim());
 }
@@ -74,6 +84,12 @@ export function isOutboundAllowed(phone: string, env: Env): { ok: boolean; reaso
   const normalized = phone.trim();
   if (!isValidE164(normalized)) {
     return { ok: false, reason: "Phone number must be in E.164 format (for example +14155550123)." };
+  }
+  if (env.OPEN_DEMO_MODE === "true") {
+    if (!/^\+1[2-9]\d{9}$/.test(normalized)) {
+      return { ok: false, reason: "OPEN_DEMO_MODE allows US/CA (+1) E.164 numbers only." };
+    }
+    return { ok: true };
   }
   const allowRaw = (env.ALLOWED_OUTBOUND_NUMBERS ?? "").trim();
   if (!allowRaw) {
@@ -164,6 +180,7 @@ export async function placeTwilioOutboundCall(
     From: from,
     Url: opts.twimlUrl,
     Method: "POST",
+    TimeLimit: "180",
     StatusCallback: opts.statusCallbackUrl,
     StatusCallbackMethod: "POST",
     StatusCallbackEvent: "initiated ringing answered completed",

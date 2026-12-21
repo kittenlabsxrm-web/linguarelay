@@ -468,10 +468,12 @@ th {
   margin-bottom: 10px;
 }
 
-.card-actions {
+.card-actions,
+.audit-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
 }
 
 .legs-list {

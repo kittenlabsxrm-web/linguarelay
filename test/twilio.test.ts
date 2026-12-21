@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildConversationRelayTwiml,
+  buildInboundPinGatherTwiml,
   isOutboundAllowed,
   isValidE164,
   verifyTwilioSignature,
@@ -52,4 +53,14 @@ test("verifyTwilioSignature validates authentic HMAC-SHA1 signatures and rejects
 
   assert.equal(await verifyTwilioSignature(authToken, b64, url, params), true);
   assert.equal(await verifyTwilioSignature(authToken, b64, url, { ...params, From: "+1000" }), false);
+});
+
+test("buildInboundPinGatherTwiml gathers 4-digit pairing code and OPEN_DEMO_MODE allows US/CA only", () => {
+  const xml = buildInboundPinGatherTwiml("https://example.workers.dev/twilio/pair");
+  assert.match(xml, /<Gather numDigits="4"/);
+  assert.match(xml, /pairing code/i);
+
+  const openEnv = { OPEN_DEMO_MODE: "true" } as Env;
+  assert.equal(isOutboundAllowed("+14155550123", openEnv).ok, true);
+  assert.equal(isOutboundAllowed("+442071234567", openEnv).ok, false);
 });

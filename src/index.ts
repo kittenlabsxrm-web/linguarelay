@@ -1,6 +1,10 @@
-import { LANGUAGE_OPTIONS, TASK_PRESETS } from "./checklist";
+import { generatePairingPin, LANGUAGE_OPTIONS, TASK_PRESETS } from "./checklist";
 import { TaskSessionDO } from "./session-do";
-import { buildConversationRelayTwiml, verifyTwilioSignature } from "./twilio";
+import {
+  buildConversationRelayTwiml,
+  buildInboundPinGatherTwiml,
+  verifyTwilioSignature,
+} from "./twilio";
 import type { ChecklistSlot, Env, WhisperPriority } from "./types";
 
 export { TaskSessionDO };
@@ -8,6 +12,7 @@ export { TaskSessionDO };
 interface TaskSessionRpc {
   initTask(input: {
     id: string;
+    pairingPin: string;
     presetId?: string;
     title?: string;
     businessName?: string;
@@ -72,6 +77,63 @@ export default {
       if (!taskId) return new Response("Missing taskId", { status: 400 });
       const stub = env.TASK_SESSION.get(env.TASK_SESSION.idFromName(taskId));
       return stub.fetch(request);
+    }
+
+    // Twilio inbound judge pairing: dial Twilio number and enter 4-digit PIN from console
+    if (path === "/twilio/inbound" && request.method === "POST") {
+      const form = await request.formData();
+      const params: Record<string, string> = {};
+      for (const [k, v] of form.entries()) params[k] = String(v);
+      if (env.ENFORCE_TWILIO_SIGNATURE === "true" && env.TWILIO_AUTH_TOKEN) {
+        const ok = await verifyTwilioSignature(
+          env.TWILIO_AUTH_TOKEN,
+          request.headers.get("X-Twilio-Signature"),
+          request.url,
+          params
+        );
+        if (!ok) return new Response("Invalid signature", { status: 403 });
+      }
+      const twiml = buildInboundPinGatherTwiml(`${url.origin}/twilio/pair`);
+      return new Response(twiml, { headers: { "Content-Type": "text/xml; charset=utf-8" } });
+    }
+
+    if (path === "/twilio/pair" && request.method === "POST") {
+      const form = await request.formData();
+      const params: Record<string, string> = {};
+      for (const [k, v] of form.entries()) params[k] = String(v);
+      if (env.ENFORCE_TWILIO_SIGNATURE === "true" && env.TWILIO_AUTH_TOKEN) {
+        const ok = await verifyTwilioSignature(
+          env.TWILIO_AUTH_TOKEN,
+          request.headers.get("X-Twilio-Signature"),
+          request.url,
+          params
+        );
+        if (!ok) return new Response("Invalid signature", { status: 403 });
+      }
+      const digits = (params.Digits ?? "").replace(/\D/g, "");
+      const taskId = `pin-${digits}`;
+      const stub = getTaskStub(env, taskId);
+      const snap = (await stub.getSnapshot()) as {
+        task: { targetLanguage: string; requesterName: string; title: string };
+      } | null;
+      if (!snap) {
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Polly.Joanna">Sorry, pairing code ${digits.split("").join(" ")} was not found. Please check your browser console and call again.</Say></Response>`,
+          { headers: { "Content-Type": "text/xml; charset=utf-8" } }
+        );
+      }
+      const wsScheme = url.protocol === "https:" ? "wss:" : "ws:";
+      const wsUrl = `${wsScheme}//${url.host}/ws/twilio/${encodeURIComponent(taskId)}`;
+      const actionUrl = `${url.origin}/twilio/status?taskId=${encodeURIComponent(taskId)}&legId=paired`;
+      const twiml = buildConversationRelayTwiml({
+        wsUrl,
+        actionUrl,
+        language: snap.task.targetLanguage,
+        welcomeGreeting: `Paired with ${snap.task.title}. Hello, this is LinguaRelay, an AI assistant calling on behalf of ${snap.task.requesterName}. You can play the role of the business now.`,
+        hints: "appointment, confirm, surcharge, total, cancellation, Thursday, Friday, Saturday, press 1",
+        customParameters: { taskId, paired: "true" },
+      });
+      return new Response(twiml, { headers: { "Content-Type": "text/xml; charset=utf-8" } });
     }
 
     // Twilio Voice webhook (returns ConversationRelay TwiML)
@@ -157,17 +219,21 @@ export default {
         twilioConfigured: Boolean(
           env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_PHONE_NUMBER
         ),
+        llmConfigured: Boolean(env.LLM_API_URL && env.LLM_API_KEY),
+        twilioNumber: env.TWILIO_PHONE_NUMBER ?? null,
       });
     }
 
-    // Create task card
+    // Create task card (keyed by 4-digit PIN for zero-extra-binding inbound pairing)
     if (path === "/api/tasks" && request.method === "POST") {
       try {
         const body = (await request.json()) as Record<string, unknown>;
-        const id = `task_${crypto.randomUUID().slice(0, 8)}`;
+        const pairingPin = generatePairingPin();
+        const id = `pin-${pairingPin}`;
         const stub = getTaskStub(env, id);
         const snapshot = await stub.initTask({
           id,
+          pairingPin,
           presetId: typeof body.presetId === "string" ? body.presetId : undefined,
           title: typeof body.title === "string" ? body.title : undefined,
           businessName: typeof body.businessName === "string" ? body.businessName : undefined,

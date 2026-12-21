@@ -1,17 +1,24 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   advanceTurnVersion,
+  applyEvidenceToSlot,
+  buildDynamicQuickWhispers,
   buildScopedFollowupBrief,
   computeGapSummary,
   consumePendingWhisper,
   createCustomSlot,
   createPresetSlots,
+  detectIvrMenuChoice,
   enqueueWhisper,
   evaluateShortNoticeOutcome,
-  reconcileSlotsFromUtterance,
   TASK_PRESETS,
 } from "./checklist";
-import { generateAgentReply, LATENCY_FILLER_PHRASES, translateForConsole } from "./llm";
+import {
+  extractHybridSlotCandidates,
+  LATENCY_FILLER_PHRASES,
+  streamAgentReply,
+  translateForConsole,
+} from "./llm";
 import { isOutboundAllowed, placeTwilioOutboundCall } from "./twilio";
 import type {
   CallLeg,
@@ -175,6 +182,7 @@ export class TaskSessionDO extends DurableObject<Env> {
     const whispers = this.readWhispers();
     const transcripts = this.readTranscripts();
     const callLegs = this.readCallLegs();
+    const lastCallee = [...transcripts].reverse().find((t) => t.speaker === "callee");
     return {
       task,
       slots,
@@ -183,6 +191,7 @@ export class TaskSessionDO extends DurableObject<Env> {
       callLegs,
       gapSummary: computeGapSummary(slots),
       followupBrief: buildScopedFollowupBrief(task, slots),
+      quickWhispers: buildDynamicQuickWhispers(task, slots, lastCallee?.originalText ?? ""),
     };
   }
 
@@ -210,6 +219,7 @@ export class TaskSessionDO extends DurableObject<Env> {
 
   async initTask(input: {
     id: string;
+    pairingPin: string;
     presetId?: string;
     title?: string;
     businessName?: string;
@@ -233,6 +243,7 @@ export class TaskSessionDO extends DurableObject<Env> {
       nativeLanguage: input.nativeLanguage || "zh-CN",
       targetLanguage: input.targetLanguage || "en-US",
       requesterName: input.requesterName?.trim() || "Alex",
+      pairingPin: input.pairingPin,
       budgetCapUsd: input.budgetCapUsd ?? preset.budgetCapUsd,
       turnVersion: 1,
       activeCallLegId: null,
@@ -592,14 +603,38 @@ export class TaskSessionDO extends DurableObject<Env> {
       timestamp: now,
     });
 
-    // Reconcile slots deterministically from callee evidence ONLY
-    const reconciledSlots = reconcileSlotsFromUtterance(
-      this.readSlots(),
-      "callee",
+    // Auto-detect IVR menu prompts and send real DTMF digits via ConversationRelay
+    const ivrChoice = detectIvrMenuChoice(calleeText, task);
+    if (ivrChoice) {
+      if (channel === "twilio") {
+        this.sendToTwilio({ type: "sendDigits", digits: ivrChoice.digit });
+      }
+      this.appendTranscript({
+        id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+        callLegId: legId,
+        speaker: "system",
+        originalText: `IVR Auto-DTMF Sent: "${ivrChoice.digit}" (${ivrChoice.reason})`,
+        originalLanguage: "en-US",
+        translatedText: null,
+        translatedLanguage: null,
+        turnVersion: turnStarted,
+        timestamp: now,
+      });
+    }
+
+    // Hybrid evidence reconciliation (fast LLM extraction + strict deterministic anti-hedge/conflict rules)
+    const currentSlots = this.readSlots();
+    const candidates = await extractHybridSlotCandidates(
+      this.env,
+      currentSlots,
       calleeText,
       legId,
       now
     );
+    const reconciledSlots = currentSlots.map((slot) => {
+      const match = candidates.find((c) => c.slotKey === slot.key);
+      return match ? applyEvidenceToSlot(slot, match) : slot;
+    });
     this.writeSlots(reconciledSlots);
 
     if (purpose === "short_notice") {
@@ -631,15 +666,30 @@ export class TaskSessionDO extends DurableObject<Env> {
         content: t.originalText,
       }));
 
-    // Optional latency filler notice on slow LLM path
-    let replyResult = await generateAgentReply(this.env, {
-      task,
-      slots: reconciledSlots,
-      calleeText,
-      appliedWhisper: consumed,
-      purpose,
-      history,
-    });
+    // Stream incremental tokens straight to Twilio ConversationRelay with barge-in abort guard
+    const streamResult = await streamAgentReply(
+      this.env,
+      {
+        task,
+        slots: reconciledSlots,
+        calleeText,
+        appliedWhisper: consumed,
+        purpose,
+        history,
+      },
+      (token) => {
+        if (channel === "twilio") {
+          const check = this.readTask();
+          if (check && check.turnVersion === turnStarted) {
+            this.sendToTwilio({ type: "text", token, last: false });
+          }
+        }
+      },
+      () => {
+        const check = this.readTask();
+        return !check || check.turnVersion !== turnStarted;
+      }
+    );
 
     // Re-read task to check if caller interrupted during generation (stale turn guard)
     const latestTask = this.readTask();
@@ -647,15 +697,16 @@ export class TaskSessionDO extends DurableObject<Env> {
       return this.buildSnapshot();
     }
 
-    if (!replyResult.text) {
-      replyResult = {
-        text: LATENCY_FILLER_PHRASES[task.targetLanguage] ?? LATENCY_FILLER_PHRASES["en-US"],
-        usedFallback: true,
-      };
-    }
+    const finalReplyText =
+      streamResult.text ||
+      LATENCY_FILLER_PHRASES[task.targetLanguage] ||
+      LATENCY_FILLER_PHRASES["en-US"];
 
     if (channel === "twilio") {
-      this.sendToTwilio({ type: "text", token: replyResult.text, last: true });
+      if (!streamResult.text) {
+        this.sendToTwilio({ type: "text", token: finalReplyText, last: false });
+      }
+      this.sendToTwilio({ type: "text", token: "", last: true });
     }
 
     const agentEntryId = `tr_${crypto.randomUUID().slice(0, 8)}`;
@@ -664,7 +715,7 @@ export class TaskSessionDO extends DurableObject<Env> {
       id: agentEntryId,
       callLegId: legId,
       speaker: "agent",
-      originalText: replyResult.text,
+      originalText: finalReplyText,
       originalLanguage: task.targetLanguage,
       translatedText: null,
       translatedLanguage: null,
@@ -676,7 +727,7 @@ export class TaskSessionDO extends DurableObject<Env> {
       this.ctx.waitUntil(
         translateForConsole(
           this.env,
-          replyResult.text,
+          finalReplyText,
           task.targetLanguage,
           task.nativeLanguage
         ).then((translated) =>

@@ -16,8 +16,11 @@
       </div>
     </div>
     <div class="header-status">
+      <span id="pinBadge" class="pill pill-emerald hidden">PIN: ----</span>
+      <span id="llmBadge" class="pill pill-muted">LLM: Checking...</span>
       <span id="modeBadge" class="pill pill-muted">Simulator Ready</span>
       <span id="twilioBadge" class="pill pill-muted">Checking Twilio...</span>
+      <button id="audioToggleBtn" class="btn btn-secondary btn-sm">Audio: Off</button>
       <button id="newTaskBtn" class="btn btn-secondary">New Task</button>
     </div>
   </header>
@@ -100,6 +103,7 @@
         <div class="sim-bar">
           <div class="sim-label">Interactive Callee Simulator (test edge cases without burning Twilio minutes):</div>
           <div class="chip-row">
+            <button class="chip" data-sim="Welcome to Paws and Suds. Press 1 for billing, press 2 for appointments.">IVR Menu (Auto-DTMF)</button>
             <button class="chip" data-sim="Sure, we can confirm Thursday at 3:00 PM for your dog.">Confirm Thu 3pm</button>
             <button class="chip" data-sim="Yes, we accept large dogs including 65 lb Golden Retrievers.">Accept Large Dog</button>
             <button class="chip" data-sim="Our base price is $60, though the large dog surcharge depends on coat.">Base Price Only (Ambiguous)</button>
@@ -122,11 +126,7 @@
             <span class="pill pill-emerald">Isolated from TTS</span>
           </div>
           <p class="hint">Write in your native language. Raw whisper text is never read verbatim to the callee.</p>
-          <div class="chip-row">
-            <button class="chip" data-whisper="问一下如果周四满了，周五下午 3 点行不行">问周五下午</button>
-            <button class="chip" data-whisper="必须确认包含大型犬附加费的最终总价">追问最终总价</button>
-            <button class="chip" data-whisper="请确认免费取消的最晚提前时间">确认取消规则</button>
-          </div>
+          <div id="dynamicWhisperChips" class="chip-row"></div>
           <form id="whisperForm" class="whisper-form">
             <input id="whisperInput" type="text" placeholder="Type private whisper instruction..." />
             <button class="btn btn-primary btn-sm" type="submit">Queue Whisper</button>
@@ -141,7 +141,11 @@
         <div class="card">
           <div class="section-head">
             <h2>Evidence-Backed Audit Table</h2>
-            <span id="gapBadge" class="pill pill-amber">0 / 4 Confirmed</span>
+            <div class="audit-actions">
+              <span id="gapBadge" class="pill pill-amber">0 / 4 Confirmed</span>
+              <button id="exportReceiptBtn" class="btn btn-secondary btn-sm">Export .txt</button>
+              <button id="exportIcsBtn" class="btn btn-secondary btn-sm">Download .ics</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table>

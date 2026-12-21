@@ -629,3 +629,135 @@ export function advanceTurnVersion(current: number): number {
 export function isTurnCurrent(activeTurnVersion: number, startedTurnVersion: number): boolean {
   return activeTurnVersion === startedTurnVersion;
 }
+
+export function generatePairingPin(): string {
+  const bytes = new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+  const num = 1000 + (bytes[0] % 9000);
+  return String(num);
+}
+
+/**
+ * Detects standard IVR menus in callee speech and picks the best matching DTMF digit
+ * for booking/appointment confirmation tasks.
+ */
+export function detectIvrMenuChoice(
+  calleeText: string,
+  _task?: TaskCard
+): { digit: string; reason: string } | null {
+  const text = calleeText.trim();
+  if (!/(press|dial|hit)\s+[0-9#*]/i.test(text)) {
+    return null;
+  }
+
+  const options: Array<{ digit: string; label: string }> = [];
+  const pattern = /(?:press|dial|hit)\s+([0-9#*])\s+(?:for|to)\s+([^.,;!?]+)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    options.push({ digit: match[1], label: match[2].trim().toLowerCase() });
+  }
+  if (options.length === 0) return null;
+
+  const preferredKeywords = [
+    "appointment",
+    "book",
+    "booking",
+    "reservation",
+    "schedule",
+    "service",
+    "grooming",
+    "front desk",
+    "representative",
+    "operator",
+  ];
+  for (const kw of preferredKeywords) {
+    const found = options.find((opt) => opt.label.includes(kw));
+    if (found) {
+      return { digit: found.digit, reason: `Matched "${found.label}"` };
+    }
+  }
+  return { digit: options[0].digit, reason: `Selected first menu option "${options[0].label}"` };
+}
+
+/**
+ * Generates up to 3 context-aware quick-whisper buttons in the user's native language.
+ */
+export function buildDynamicQuickWhispers(
+  task: TaskCard,
+  slots: ChecklistSlot[],
+  lastCalleeText: string
+): Array<{ label: string; text: string }> {
+  const isChinese = task.nativeLanguage.toLowerCase().startsWith("zh");
+  const isJapanese = task.nativeLanguage.toLowerCase().startsWith("ja");
+  const isSpanish = task.nativeLanguage.toLowerCase().startsWith("es");
+  const lower = (lastCalleeText || "").toLowerCase();
+
+  const unresolved = slots.filter((s) => s.status !== "confirmed");
+  const shift = extractShiftMinutes(lower);
+
+  if (shift !== null && shift > 0) {
+    if (isChinese) {
+      return [
+        { label: `同意推迟 ${shift} 分钟`, text: `可以接受推迟 ${shift} 分钟，请对方明确确认新时间。` },
+        { label: "最多推迟 30 分钟", text: "最多只能推迟 30 分钟，否则请改问明天。" },
+        { label: "拒绝并改明天", text: "时间太晚了，问下明天同一时间有没有空位。" },
+      ];
+    }
+    return [
+      { label: `Accept +${shift} min`, text: `Accept the ${shift}-minute shift and ask for the exact new time.` },
+      { label: "Max +30 min only", text: "Only approve up to 30 minutes later; otherwise ask about tomorrow." },
+      { label: "Move to tomorrow", text: "Decline the delay and ask if tomorrow at the same time is open." },
+    ];
+  }
+
+  if (/(base price|surcharge|extra|depends|starting at)/i.test(lower)) {
+    if (isChinese) {
+      return [
+        { label: "追问含加价总价", text: "必须确认包含大型犬附加费和税费后的最终总价。" },
+        { label: "预算上限 $80", text: `如果总价超过 $${task.budgetCapUsd ?? 80} 就不要确认，先问有没有基础方案。` },
+        { label: "顺便问取消规则", text: "同时请对方说明免费取消的最晚提前时间。" },
+      ];
+    }
+    return [
+      { label: "Ask all-in total", text: "Ask for the exact all-in total including any surcharge." },
+      { label: `Cap at $${task.budgetCapUsd ?? 80}`, text: `Do not confirm if total exceeds $${task.budgetCapUsd ?? 80}.` },
+      { label: "Ask cancel policy", text: "Also confirm the cancellation notice window and fee." },
+    ];
+  }
+
+  if (unresolved.length > 0) {
+    if (isChinese) {
+      return unresolved.slice(0, 3).map((s) => ({
+        label: `确认：${s.label.slice(0, 12)}`,
+        text: `请帮我明确确认 ${s.label}：${s.requirement}`,
+      }));
+    }
+    if (isJapanese) {
+      return unresolved.slice(0, 3).map((s) => ({
+        label: `確認: ${s.label.slice(0, 12)}`,
+        text: `${s.label} を正確に確認してください: ${s.requirement}`,
+      }));
+    }
+    if (isSpanish) {
+      return unresolved.slice(0, 3).map((s) => ({
+        label: `Confirmar: ${s.label.slice(0, 14)}`,
+        text: `Por favor confirma exactamente ${s.label}: ${s.requirement}`,
+      }));
+    }
+    return unresolved.slice(0, 3).map((s) => ({
+      label: `Ask ${s.label.slice(0, 16)}`,
+      text: `Please confirm ${s.label}: ${s.requirement}`,
+    }));
+  }
+
+  if (isChinese) {
+    return [
+      { label: "复述全部确认项", text: "请简要复述所有已确认时间、总价和取消规则后礼貌挂断。" },
+      { label: "感谢并结束", text: "信息齐全了，礼貌感谢并结束通话。" },
+    ];
+  }
+  return [
+    { label: "Read back details", text: "Read back the confirmed time, total price, and cancellation policy." },
+    { label: "Thank and close", text: "Everything is confirmed. Thank them politely and end the call." },
+  ];
+}

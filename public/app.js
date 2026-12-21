@@ -5,6 +5,8 @@ const state = {
   ws: null,
   mode: "simulator",
   demoToken: "",
+  audioEnabled: false,
+  lastSpokenId: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -51,6 +53,15 @@ async function loadMeta() {
   } else {
     tb.textContent = "Twilio Offline (Simulator Mode)";
     tb.className = "pill pill-amber";
+  }
+
+  const lb = $("llmBadge");
+  if (meta.llmConfigured) {
+    lb.textContent = "LLM Live (Streaming)";
+    lb.className = "pill pill-emerald";
+  } else {
+    lb.textContent = "LLM Offline (Deterministic)";
+    lb.className = "pill pill-muted";
   }
 }
 
@@ -105,14 +116,50 @@ function statusPillClass(status) {
   return "pill-muted";
 }
 
+function maybeSpeakLatestAgent(transcripts) {
+  if (!state.audioEnabled || !("speechSynthesis" in window)) return;
+  const lastAgent = [...transcripts].reverse().find((t) => t.speaker === "agent");
+  if (!lastAgent || lastAgent.id === state.lastSpokenId) return;
+  state.lastSpokenId = lastAgent.id;
+  try {
+    window.speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(lastAgent.originalText);
+    utt.lang = lastAgent.originalLanguage || "en-US";
+    utt.rate = 1.04;
+    window.speechSynthesis.speak(utt);
+  } catch {
+    // ignore speech synthesis errors
+  }
+}
+
 function renderSnapshot(snap) {
   state.snapshot = snap;
-  const { task, slots, whispers, transcripts, callLegs, gapSummary, followupBrief } = snap;
+  const { task, slots, whispers, transcripts, callLegs, gapSummary, followupBrief, quickWhispers } = snap;
 
   $("taskTitleHeading").textContent = task.title;
   $("taskMetaLine").textContent = `${task.businessName} | ${task.nativeLanguage} -> ${task.targetLanguage} | Mode: ${task.activeMode} | Turn v${task.turnVersion}`;
+  $("pinBadge").textContent = `PIN: ${task.pairingPin}`;
+  $("pinBadge").classList.remove("hidden");
   $("modeBadge").textContent = task.activeMode === "idle" ? "Idle" : `${task.activeMode.toUpperCase()} Active`;
   $("modeBadge").className = `pill ${task.activeMode === "idle" ? "pill-muted" : "pill-emerald"}`;
+
+  // Dynamic context-aware whisper chips
+  const chipBox = $("dynamicWhisperChips");
+  if (chipBox && Array.isArray(quickWhispers)) {
+    chipBox.innerHTML = quickWhispers
+      .map(
+        (q) =>
+          `<button class="chip" type="button" data-dyn-whisper="${escapeHtml(q.text)}">${escapeHtml(q.label)}</button>`
+      )
+      .join("");
+    chipBox.querySelectorAll("[data-dyn-whisper]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("whisperInput").value = btn.getAttribute("data-dyn-whisper");
+      });
+    });
+  }
+
+  maybeSpeakLatestAgent(transcripts);
 
   $("endCallBtn").disabled = task.activeMode === "idle";
   $("startInitialCallBtn").disabled = task.activeMode !== "idle";
@@ -359,6 +406,69 @@ document.querySelectorAll("[data-whisper]").forEach((btn) => {
   btn.addEventListener("click", () => {
     $("whisperInput").value = btn.getAttribute("data-whisper");
   });
+});
+
+function downloadFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$("audioToggleBtn").addEventListener("click", () => {
+  state.audioEnabled = !state.audioEnabled;
+  $("audioToggleBtn").textContent = `Audio: ${state.audioEnabled ? "On" : "Off"}`;
+  if (!state.audioEnabled && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+});
+
+$("exportReceiptBtn").addEventListener("click", () => {
+  if (!state.snapshot) return;
+  const { task, slots, gapSummary } = state.snapshot;
+  const lines = [
+    `LinguaRelay Commitment Receipt`,
+    `Task: ${task.title}`,
+    `Business: ${task.businessName}`,
+    `Languages: ${task.nativeLanguage} -> ${task.targetLanguage}`,
+    `Pairing PIN: ${task.pairingPin}`,
+    `Status: ${gapSummary.confirmed}/${gapSummary.total} confirmed`,
+    ``,
+    ...slots.map(
+      (s) =>
+        `[${s.status.toUpperCase()}] ${s.label}: ${s.confirmedValue || s.proposedChange || "unresolved"}${s.evidenceQuote ? ` | Quote: "${s.evidenceQuote}"` : ""}`
+    ),
+  ];
+  downloadFile(`linguarelay-${task.pairingPin}.txt`, lines.join("\n"), "text/plain;charset=utf-8");
+});
+
+$("exportIcsBtn").addEventListener("click", () => {
+  if (!state.snapshot) return;
+  const { task, slots } = state.snapshot;
+  const timeSlot = slots.find((s) => s.kind === "time");
+  const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const end = new Date(start.getTime() + 60 * 60 * 1000);
+  const fmt = (d) => d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const desc = slots
+    .map((s) => `${s.label}: ${s.confirmedValue || s.status}`)
+    .join("\\n");
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//LinguaRelay//EN",
+    "BEGIN:VEVENT",
+    `UID:${task.id}@linguarelay`,
+    `DTSTAMP:${fmt(new Date())}`,
+    `DTSTART:${fmt(start)}`,
+    `DTEND:${fmt(end)}`,
+    `SUMMARY:${task.title} (${task.businessName})`,
+    `DESCRIPTION:${timeSlot?.confirmedValue ? `Slot: ${timeSlot.confirmedValue}\\n` : ""}${desc}`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+  downloadFile(`linguarelay-${task.pairingPin}.ics`, ics, "text/calendar;charset=utf-8");
 });
 
 $("followupBtn").addEventListener("click", async () => {

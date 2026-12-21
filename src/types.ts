@@ -108,6 +108,7 @@ export interface TaskCard {
   nativeLanguage: string;
   targetLanguage: string;
   requesterName: string;
+  pairingPin: string;
   budgetCapUsd: number | null;
   turnVersion: number;
   activeCallLegId: string | null;
@@ -137,6 +138,7 @@ export interface TaskSnapshot {
     prompt: string;
     openingLine: string;
   };
+  quickWhispers: Array<{ label: string; text: string }>;
 }
 
 export interface Env {
@@ -147,6 +149,7 @@ export interface Env {
   TWILIO_PHONE_NUMBER?: string;
   DEMO_ACCESS_TOKEN?: string;
   ALLOWED_OUTBOUND_NUMBERS?: string;
+  OPEN_DEMO_MODE?: string;
   MAX_DAILY_CALLS?: string;
   LLM_API_URL?: string;
   LLM_API_KEY?: string;
