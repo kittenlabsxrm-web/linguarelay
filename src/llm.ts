@@ -101,7 +101,7 @@ export async function generateAgentReply(
     {
       model: env.LLM_MODEL || "llama-3.3-70b-versatile",
       temperature: 0.3,
-      max_tokens: 140,
+      max_tokens: 450,
       messages: [
         { role: "system", content: buildAgentSystemPrompt(ctx, unresolved) },
         ...ctx.history.slice(-8),
@@ -145,7 +145,7 @@ export async function streamAgentReply(
     {
       model: env.LLM_MODEL || "llama-3.3-70b-versatile",
       temperature: 0.3,
-      max_tokens: 140,
+      max_tokens: 450,
       stream: true,
       messages: [
         { role: "system", content: buildAgentSystemPrompt(ctx, unresolved) },
@@ -262,7 +262,7 @@ export async function extractHybridSlotCandidates(
     {
       model: env.LLM_MODEL || "llama-3.3-70b-versatile",
       temperature: 0,
-      max_tokens: 220,
+      max_tokens: 512,
       messages: [
         {
           role: "system",
@@ -388,7 +388,7 @@ export async function translateForConsole(
     {
       model: env.LLM_MODEL || "llama-3.3-70b-versatile",
       temperature: 0.1,
-      max_tokens: 140,
+      max_tokens: 450,
       messages: [
         {
           role: "system",
