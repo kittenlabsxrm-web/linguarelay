@@ -742,12 +742,35 @@ export class TaskSessionDO extends DurableObject<Env> {
         ).then((hybridCandidates) => {
           if (hybridCandidates.length === 0) return;
           const latestSlots = this.readSlots();
+          let changed = false;
           const updatedSlots = latestSlots.map((slot) => {
             const match = hybridCandidates.find((c) => c.slotKey === slot.key);
-            return match ? applyEvidenceToSlot(slot, match) : slot;
+            if (!match) return slot;
+            // Avoid false self-conflicts when LLM rephrases the exact same utterance
+            // already recorded deterministically in this turn.
+            if (
+              slot.evidenceQuote === match.quote &&
+              slot.evidenceTimestamp === match.timestamp &&
+              slot.evidenceCallLegId === match.callLegId
+            ) {
+              if (match.hedged && slot.status === "confirmed") {
+                changed = true;
+                return {
+                  ...slot,
+                  status: "ambiguous" as const,
+                  proposedChange: match.extractedValue,
+                  updatedAt: now,
+                };
+              }
+              return slot;
+            }
+            changed = true;
+            return applyEvidenceToSlot(slot, match);
           });
-          this.writeSlots(updatedSlots);
-          this.broadcastUi({ type: "snapshot", snapshot: this.buildSnapshot() });
+          if (changed) {
+            this.writeSlots(updatedSlots);
+            this.broadcastUi({ type: "snapshot", snapshot: this.buildSnapshot() });
+          }
         }).catch(() => {
           // Non-fatal background enrichment error
         })
