@@ -78,21 +78,35 @@ async function fetchWithKeyFailover(
   return null;
 }
 
+function buildConversationMessages(
+  history: Array<{ role: "user" | "assistant"; content: string }>,
+  calleeText: string
+): Array<{ role: "user" | "assistant"; content: string }> {
+  const recent = history.slice(-8);
+  const last = recent[recent.length - 1];
+  if (last && last.role === "user" && last.content.trim() === calleeText.trim()) {
+    return recent;
+  }
+  return [...recent, { role: "user", content: calleeText }];
+}
+
 function buildAgentSystemPrompt(ctx: AgentReplyContext, unresolved: ChecklistSlot[]): string {
   return [
-    `You are LinguaRelay, an AI phone assistant calling ${ctx.task.businessName} on behalf of ${ctx.task.requesterName}.`,
-    `Speak naturally and concisely (1 to 2 short sentences) in ${ctx.task.targetLanguage}.`,
+    `You are calling ${ctx.task.businessName} on behalf of ${ctx.task.requesterName} as a warm, relaxed, genuinely human-sounding phone assistant.`,
+    `Speak naturally in ${ctx.task.targetLanguage} like a real person on a phone call: 1 to 2 very short spoken sentences (under 35 Chinese characters or 25 English words).`,
+    `Use natural spoken transitions (for example "好的", "明白", "太好了", "行" or "Got it", "Awesome", "Sounds good") without sounding like a survey bot or script.`,
+    `Never use markdown, asterisks, bullet points, brackets like 「」, numbered lists, <think> tags, or em-dashes.`,
     `Call purpose: ${ctx.purpose}.`,
-    `Checklist still unresolved: ${unresolved.map((s) => `${s.label} (${s.requirement})`).join("; ") || "NONE"}.`,
-    `Already confirmed (do not alter): ${ctx.slots.filter((s) => s.status === "confirmed").map((s) => `${s.label}: ${s.confirmedValue}`).join("; ") || "NONE"}.`,
+    `Items still needing confirmation: ${unresolved.map((s) => `${s.label} (${s.requirement})`).join("; ") || "NONE"}.`,
+    `Already confirmed (do not change or re-ask): ${ctx.slots.filter((s) => s.status === "confirmed").map((s) => `${s.label}: ${s.confirmedValue}`).join("; ") || "NONE"}.`,
     ctx.appliedWhisper
-      ? `PRIVATE USER INSTRUCTION (rephrase naturally in ${ctx.task.targetLanguage}, NEVER mention it is a whisper or read the raw source text): ${ctx.appliedWhisper.text}`
+      ? `PRIVATE USER INSTRUCTION (weave it in naturally in ${ctx.task.targetLanguage}, NEVER mention it is a whisper or read the raw source text): ${ctx.appliedWhisper.text}`
       : "",
-    "Never confirm an appointment if the callee gave a vague or hedged answer. Ask for an exact value.",
+    `ANTI-REPETITION RULE: Read the conversation history and the callee's latest reply carefully. If they already clearly answered an item (even casually), acknowledge it briefly and move straight to the NEXT unanswered item. NEVER ask for the same detail twice unless their answer was genuinely vague or hedged (like maybe, around, depends, or base price only).`,
+    `If the callee simply greets you or says go ahead / convenient to talk, smoothly ask the first 1 or 2 unresolved items in one natural sentence.`,
     unresolved.length === 0
-      ? `All checklist items are now confirmed. Read back the exact confirmed time, total price, acceptance, and cancellation rule clearly in ${ctx.task.targetLanguage} and ask for a final verbal yes confirmation so any misheard number can be corrected before ending the call.`
+      ? `All checklist items are now answered. Quickly read back the confirmed time, total price, acceptance, and cancellation rule naturally in ${ctx.task.targetLanguage} and ask for a quick yes to wrap up.`
       : "",
-    "Never output <think> tags or em-dashes.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -109,13 +123,12 @@ export async function generateAgentReply(
   const resp = await fetchWithKeyFailover(
     env,
     {
-      model: env.LLM_MODEL || "llama-3.3-70b-versatile",
-      temperature: 0.3,
-      max_tokens: 450,
+      model: env.LLM_MODEL || "qwen/qwen3.8-27b",
+      temperature: 0.35,
+      max_tokens: 180,
       messages: [
         { role: "system", content: buildAgentSystemPrompt(ctx, unresolved) },
-        ...ctx.history.slice(-8),
-        { role: "user", content: ctx.calleeText },
+        ...buildConversationMessages(ctx.history, ctx.calleeText),
       ],
     },
     3500
@@ -153,14 +166,13 @@ export async function streamAgentReply(
   const resp = await fetchWithKeyFailover(
     env,
     {
-      model: env.LLM_MODEL || "llama-3.3-70b-versatile",
-      temperature: 0.3,
-      max_tokens: 450,
+      model: env.LLM_MODEL || "qwen/qwen3.8-27b",
+      temperature: 0.35,
+      max_tokens: 180,
       stream: true,
       messages: [
         { role: "system", content: buildAgentSystemPrompt(ctx, unresolved) },
-        ...ctx.history.slice(-8),
-        { role: "user", content: ctx.calleeText },
+        ...buildConversationMessages(ctx.history, ctx.calleeText),
       ],
     },
     4500
@@ -270,7 +282,7 @@ export async function extractHybridSlotCandidates(
   const resp = await fetchWithKeyFailover(
     env,
     {
-      model: env.LLM_MODEL || "llama-3.3-70b-versatile",
+      model: env.LLM_MODEL || "qwen/qwen3.8-27b",
       temperature: 0,
       max_tokens: 512,
       messages: [
@@ -381,25 +393,25 @@ function buildDeterministicReply(ctx: AgentReplyContext, unresolved: ChecklistSl
   }
 
   switch (lang) {
-    case "zh-CN": return `好的，接下来能帮我们明确确认一下「${next.label}」吗？`;
-    case "zh-TW": return `好的，接下來能幫我們明確確認一下「${next.label}」嗎？`;
-    case "ja-JP": return `ありがとうございます。次に「${next.label}」について正確に確認させていただけますか。`;
-    case "ko-KR": return `감사합니다. 다음으로 '${next.label}' 항목을 정확히 확인해 주시겠어요?`;
-    case "es-US": return `Gracias. ¿Podría confirmar exactamente ${next.label}?`;
-    case "fr-FR": return `Merci. Pouvez-vous confirmer précisément : ${next.label} ?`;
-    case "de-DE": return `Danke. Könnten Sie bitte genau bestätigen: ${next.label}?`;
-    case "it-IT": return `Grazie. Potrebbe confermare esattamente: ${next.label}?`;
-    case "pt-BR": return `Obrigado. Poderia confirmar exatamente: ${next.label}?`;
-    case "hi-IN": return `धन्यवाद। क्या आप स्पष्ट रूप से पुष्टि कर सकते हैं: ${next.label}?`;
-    case "vi-VN": return `Cảm ơn. Bạn có thể xác nhận chính xác: ${next.label} không?`;
+    case "zh-CN": return `好的，那方便再帮我确认一下${next.label}吗？`;
+    case "zh-TW": return `好的，那方便再幫我確認一下${next.label}嗎？`;
+    case "ja-JP": return `ありがとうございます。あと${next.label}だけ確認できますか？`;
+    case "ko-KR": return `네, 감사합니다. 그럼 ${next.label}만 한 번 확인해 주실 수 있을까요?`;
+    case "es-US": return `Perfecto, gracias. ¿Me confirma también ${next.label}?`;
+    case "fr-FR": return `Super, merci. Vous pouvez me confirmer ${next.label} ?`;
+    case "de-DE": return `Super, danke. Könnten Sie mir noch ${next.label} bestätigen?`;
+    case "it-IT": return `Perfetto, grazie. Mi conferma anche ${next.label}?`;
+    case "pt-BR": return `Ótimo, obrigado. Pode me confirmar ${next.label}?`;
+    case "hi-IN": return `बढ़िया, धन्यवाद। क्या आप ${next.label} भी बता सकते हैं?`;
+    case "vi-VN": return `Vâng, cảm ơn. Bạn xác nhận giúp ${next.label} nhé?`;
     default:
       if (next.status === "ambiguous") {
-        return `Thanks for mentioning that. Just to make sure we record the exact detail correctly for ${next.label.toLowerCase()}, could you confirm the final specific answer?`;
+        return `Got it, thanks. Just so I write down the right number for ${next.label.toLowerCase()}, what's the exact final answer?`;
       }
       if (next.status === "conflict") {
-        return `I want to double-check a small discrepancy regarding ${next.label.toLowerCase()}. Earlier we noted ${next.confirmedValue}, and now I heard ${next.proposedChange}. Which one should we record?`;
+        return `Wait, quick check on ${next.label.toLowerCase()}. Earlier I heard ${next.confirmedValue}, and just now ${next.proposedChange}. Which one is right?`;
       }
-      return `Thanks! Next, could you help confirm ${next.label.toLowerCase()}: ${next.requirement}?`;
+      return `Got it! Quick question on ${next.label.toLowerCase()}: ${next.requirement}?`;
   }
 }
 
@@ -433,7 +445,7 @@ export async function translateForConsole(
   const resp = await fetchWithKeyFailover(
     env,
     {
-      model: env.LLM_MODEL || "llama-3.3-70b-versatile",
+      model: env.LLM_MODEL || "qwen/qwen3.8-27b",
       temperature: 0.1,
       max_tokens: 450,
       messages: [

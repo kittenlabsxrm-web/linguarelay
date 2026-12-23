@@ -7,6 +7,7 @@ import {
   buildLocalizedGreeting,
   buildRepeatRequestPhrase,
   getSttConfigForLanguage,
+  getVoiceForLanguage,
   isOutboundAllowed,
   isValidE164,
   verifyTwilioSignature,
@@ -23,6 +24,10 @@ test("buildConversationRelayTwiml emits valid ConversationRelay XML with disclos
   });
   assert.match(xml, /<ConversationRelay/);
   assert.match(xml, /interruptible="any"/);
+  assert.match(xml, /turnMinSilence="550"/);
+  assert.match(xml, /speechTimeout="1500"/);
+  assert.match(xml, /ttsProvider="Google"/);
+  assert.match(xml, /en-US-Chirp3-HD-Aoede/);
   assert.match(xml, /AI assistant/);
   assert.match(xml, /<Parameter name="taskId" value="task_1" \/>/);
 });
@@ -102,4 +107,27 @@ test("STT config routes Nova-3 vs Nova-2, builds dynamic hints, and localizes re
   assert.match(hints, /\$80/);
   assert.match(buildRepeatRequestPhrase("zh-CN"), /再说一遍/);
   assert.match(buildRepeatRequestPhrase("ja-JP"), /もう一度/);
+});
+
+test("getVoiceForLanguage uses Chirp3-HD voices and localized greetings avoid raw English preset titles", () => {
+  assert.deepEqual(getVoiceForLanguage("zh-CN"), {
+    ttsProvider: "Google",
+    voice: "cmn-CN-Chirp3-HD-Aoede",
+  });
+  assert.deepEqual(getVoiceForLanguage("en-US"), {
+    ttsProvider: "Google",
+    voice: "en-US-Chirp3-HD-Aoede",
+  });
+  assert.deepEqual(getVoiceForLanguage("zh-TW"), {
+    ttsProvider: "Google",
+    voice: "cmn-TW-Wavenet-A",
+  });
+  const zhGreeting = buildLocalizedGreeting(
+    "zh-CN",
+    "Yefan",
+    "Dog Bath & Grooming Appointment",
+    "paired"
+  );
+  assert.match(zhGreeting, /狗狗洗澡美容预约/);
+  assert.doesNotMatch(zhGreeting, /Dog Bath & Grooming Appointment/);
 });

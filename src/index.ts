@@ -48,6 +48,7 @@ interface TaskSessionRpc {
     originUrl: string;
   }): Promise<unknown>;
   handleTwilioStatusCallback(legId: string, callStatus: string): Promise<void>;
+  attachInboundPairedCall(welcomeGreeting: string, callSid?: string): Promise<unknown>;
   switchTargetLanguage(newLanguage: string): Promise<unknown>;
   requestRepeat(): Promise<unknown>;
 }
@@ -136,16 +137,18 @@ export default {
       const wsScheme = url.protocol === "https:" ? "wss:" : "ws:";
       const wsUrl = `${wsScheme}//${url.host}/ws/twilio/${encodeURIComponent(taskId)}`;
       const actionUrl = `${url.origin}/twilio/status?taskId=${encodeURIComponent(taskId)}&legId=paired`;
+      const welcomeGreeting = buildLocalizedGreeting(
+        snap.task.targetLanguage,
+        snap.task.requesterName,
+        snap.task.title,
+        "paired"
+      );
+      await stub.attachInboundPairedCall(welcomeGreeting, params.CallSid);
       const twiml = buildConversationRelayTwiml({
         wsUrl,
         actionUrl,
         language: snap.task.targetLanguage,
-        welcomeGreeting: buildLocalizedGreeting(
-          snap.task.targetLanguage,
-          snap.task.requesterName,
-          snap.task.title,
-          "paired"
-        ),
+        welcomeGreeting,
         hints: buildDynamicHints({
           businessName: snap.task.businessName,
           requesterName: snap.task.requesterName,

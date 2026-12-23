@@ -11,6 +11,7 @@ import {
   detectIvrMenuChoice,
   enqueueWhisper,
   evaluateShortNoticeOutcome,
+  extractDeterministicCandidates,
   SUPPORTED_LANGUAGE_CODES,
   TASK_PRESETS,
 } from "./checklist";
@@ -41,6 +42,8 @@ import type {
 } from "./types";
 
 export class TaskSessionDO extends DurableObject<Env> {
+  private pendingVoicePrompt = "";
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
@@ -358,6 +361,7 @@ export class TaskSessionDO extends DurableObject<Env> {
     if (!task) return;
 
     if (msg.type === "setup") {
+      this.pendingVoicePrompt = "";
       const legId = task.activeCallLegId;
       if (legId) {
         const legs = this.readCallLegs();
@@ -373,6 +377,7 @@ export class TaskSessionDO extends DurableObject<Env> {
     }
 
     if (msg.type === "interrupt") {
+      this.pendingVoicePrompt = "";
       task.turnVersion = advanceTurnVersion(task.turnVersion);
       task.updatedAt = new Date().toISOString();
       this.writeTask(task);
@@ -392,7 +397,21 @@ export class TaskSessionDO extends DurableObject<Env> {
     }
 
     if (msg.type === "prompt" && msg.voicePrompt) {
-      await this.processCalleeUtterance(msg.voicePrompt, "twilio");
+      const chunk = msg.voicePrompt;
+      if (this.pendingVoicePrompt) {
+        const needsSpace = /[A-Za-z0-9,.!?]$/.test(this.pendingVoicePrompt.trim());
+        this.pendingVoicePrompt = `${this.pendingVoicePrompt.trim()}${needsSpace ? " " : ""}${chunk.trim()}`;
+      } else {
+        this.pendingVoicePrompt = chunk.trim();
+      }
+      if (msg.last === false) {
+        return;
+      }
+      const fullPrompt = this.pendingVoicePrompt;
+      this.pendingVoicePrompt = "";
+      if (fullPrompt) {
+        await this.processCalleeUtterance(fullPrompt, "twilio");
+      }
       return;
     }
 
@@ -584,6 +603,56 @@ export class TaskSessionDO extends DurableObject<Env> {
     return snap;
   }
 
+  async attachInboundPairedCall(welcomeGreeting: string, callSid?: string): Promise<TaskSnapshot> {
+    const task = this.readTask();
+    if (!task) throw new Error("Task not initialized");
+    const now = new Date().toISOString();
+    const slots = this.readSlots();
+    const leg: CallLeg = {
+      id: `paired_${crypto.randomUUID().slice(0, 8)}`,
+      claimId: `paired_${callSid ?? Date.now()}`,
+      purpose: "initial",
+      status: "in_progress",
+      callSid: callSid ?? null,
+      toNumber: task.targetPhone,
+      scopedSlotKeys: slots.map((s) => s.key),
+      brief: `Inbound paired call to confirm all ${slots.length} required items.`,
+      startedAt: now,
+      endedAt: null,
+      error: null,
+    };
+    this.writeCallLeg(leg);
+    task.activeCallLegId = leg.id;
+    task.activeMode = "twilio";
+    task.updatedAt = now;
+    this.writeTask(task);
+
+    const entryId = `tr_${crypto.randomUUID().slice(0, 8)}`;
+    this.appendTranscript({
+      id: entryId,
+      callLegId: leg.id,
+      speaker: "agent",
+      originalText: welcomeGreeting,
+      originalLanguage: task.targetLanguage,
+      translatedText: null,
+      translatedLanguage: null,
+      turnVersion: task.turnVersion,
+      timestamp: now,
+    });
+
+    if (task.targetLanguage !== task.nativeLanguage) {
+      this.ctx.waitUntil(
+        translateForConsole(this.env, welcomeGreeting, task.targetLanguage, task.nativeLanguage).then(
+          (translated) => this.updateTranscriptTranslation(entryId, translated, task.nativeLanguage)
+        )
+      );
+    }
+
+    const snap = this.buildSnapshot();
+    this.broadcastUi({ type: "snapshot", snapshot: snap });
+    return snap;
+  }
+
   async processCalleeUtterance(
     calleeText: string,
     channel: "simulator" | "twilio" = "simulator"
@@ -641,20 +710,49 @@ export class TaskSessionDO extends DurableObject<Env> {
       return snap;
     }
 
-    // Hybrid evidence reconciliation (fast LLM extraction + strict deterministic anti-hedge/conflict rules)
+    // Fast-path evidence reconciliation on live Twilio calls:
+    // run deterministic extraction synchronously (~0.5ms), start TTS LLM stream immediately,
+    // and defer hybrid LLM extraction into waitUntil so callers never sit through serial dead air.
     const currentSlots = this.readSlots();
-    const candidates = await extractHybridSlotCandidates(
-      this.env,
-      currentSlots,
-      calleeText,
-      legId,
-      now
-    );
+    const candidates =
+      channel === "twilio"
+        ? extractDeterministicCandidates(currentSlots, calleeText, legId, now)
+        : await extractHybridSlotCandidates(
+            this.env,
+            currentSlots,
+            calleeText,
+            legId,
+            now
+          );
     const reconciledSlots = currentSlots.map((slot) => {
       const match = candidates.find((c) => c.slotKey === slot.key);
       return match ? applyEvidenceToSlot(slot, match) : slot;
     });
     this.writeSlots(reconciledSlots);
+
+    if (channel === "twilio") {
+      const slotsSnapshot = currentSlots;
+      this.ctx.waitUntil(
+        extractHybridSlotCandidates(
+          this.env,
+          slotsSnapshot,
+          calleeText,
+          legId,
+          now
+        ).then((hybridCandidates) => {
+          if (hybridCandidates.length === 0) return;
+          const latestSlots = this.readSlots();
+          const updatedSlots = latestSlots.map((slot) => {
+            const match = hybridCandidates.find((c) => c.slotKey === slot.key);
+            return match ? applyEvidenceToSlot(slot, match) : slot;
+          });
+          this.writeSlots(updatedSlots);
+          this.broadcastUi({ type: "snapshot", snapshot: this.buildSnapshot() });
+        }).catch(() => {
+          // Non-fatal background enrichment error
+        })
+      );
+    }
 
     if (purpose === "short_notice") {
       task.shortNotice = evaluateShortNoticeOutcome({

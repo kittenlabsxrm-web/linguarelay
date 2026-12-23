@@ -12,30 +12,78 @@ function escapeXml(value: string): string {
 export function getVoiceForLanguage(language: string): { ttsProvider: string; voice: string } {
   switch (language) {
     case "zh-CN":
-      return { ttsProvider: "google", voice: "cmn-CN-Wavenet-A" };
+      return { ttsProvider: "Google", voice: "cmn-CN-Chirp3-HD-Aoede" };
     case "zh-TW":
-      return { ttsProvider: "google", voice: "cmn-TW-Wavenet-A" };
+      return { ttsProvider: "Google", voice: "cmn-TW-Wavenet-A" };
     case "ja-JP":
-      return { ttsProvider: "google", voice: "ja-JP-Neural2-B" };
+      return { ttsProvider: "Google", voice: "ja-JP-Chirp3-HD-Kore" };
     case "ko-KR":
-      return { ttsProvider: "google", voice: "ko-KR-Neural2-A" };
+      return { ttsProvider: "Google", voice: "ko-KR-Chirp3-HD-Aoede" };
     case "es-US":
-      return { ttsProvider: "google", voice: "es-US-Neural2-A" };
+      return { ttsProvider: "Google", voice: "es-US-Chirp3-HD-Aoede" };
     case "fr-FR":
-      return { ttsProvider: "google", voice: "fr-FR-Neural2-A" };
+      return { ttsProvider: "Google", voice: "fr-FR-Chirp3-HD-Aoede" };
     case "de-DE":
-      return { ttsProvider: "google", voice: "de-DE-Neural2-A" };
+      return { ttsProvider: "Google", voice: "de-DE-Chirp3-HD-Aoede" };
     case "it-IT":
-      return { ttsProvider: "google", voice: "it-IT-Neural2-A" };
+      return { ttsProvider: "Google", voice: "it-IT-Chirp3-HD-Aoede" };
     case "pt-BR":
-      return { ttsProvider: "google", voice: "pt-BR-Neural2-A" };
+      return { ttsProvider: "Google", voice: "pt-BR-Chirp3-HD-Aoede" };
     case "hi-IN":
-      return { ttsProvider: "google", voice: "hi-IN-Neural2-A" };
+      return { ttsProvider: "Google", voice: "hi-IN-Chirp3-HD-Aoede" };
     case "vi-VN":
-      return { ttsProvider: "google", voice: "vi-VN-Wavenet-A" };
+      return { ttsProvider: "Google", voice: "vi-VN-Chirp3-HD-Aoede" };
     default:
-      return { ttsProvider: "google", voice: "en-US-Journey-F" };
+      return { ttsProvider: "Google", voice: "en-US-Chirp3-HD-Aoede" };
   }
+}
+
+const PRESET_TITLE_LOCALIZATIONS: Record<string, Record<string, string>> = {
+  "Dog Bath & Grooming Appointment": {
+    "zh-CN": "狗狗洗澡美容预约",
+    "zh-TW": "狗狗洗澡美容預約",
+    "ja-JP": "犬のシャンプーとトリミング予約",
+    "ko-KR": "강아지 목욕 및 미용 예약",
+    "es-US": "la cita de baño y estética para perro",
+    "fr-FR": "le rendez-vous de toilettage pour chien",
+    "de-DE": "den Termin zum Hundebaden und Trimmen",
+    "it-IT": "l'appuntamento di toelettatura per il cane",
+    "pt-BR": "o horário de banho e tosa do cachorro",
+    "hi-IN": "कुत्ते के नहाने और ग्रूमिंग अपॉइंटमेंट",
+    "vi-VN": "lịch tắm và cắt tỉa cho chó",
+  },
+  "Brake & Oil Checkup": {
+    "zh-CN": "刹车和机油检查",
+    "zh-TW": "煞車和機油檢查",
+    "ja-JP": "ブレーキとオイル点検",
+    "ko-KR": "브레이크 및 오일 점검",
+    "es-US": "la revisión de frenos y aceite",
+    "fr-FR": "la révision des freins et de l'huile",
+    "de-DE": "die Bremsen- und Ölprüfung",
+    "it-IT": "il controllo freni e olio",
+    "pt-BR": "a revisão de freios e óleo",
+    "hi-IN": "ब्रेक और ऑयल जांच",
+    "vi-VN": "kiểm tra phanh và dầu",
+  },
+  "Quiet Indoor Dinner Table": {
+    "zh-CN": "安静的室内晚餐订位",
+    "zh-TW": "安靜的室內晚餐訂位",
+    "ja-JP": "静かな店内ディナーの予約",
+    "ko-KR": "조용한 실내 저녁 테이블 예약",
+    "es-US": "una mesa tranquila en el interior para cenar",
+    "fr-FR": "une table calme en intérieur pour le dîner",
+    "de-DE": "einen ruhigen Tisch drinnen zum Abendessen",
+    "it-IT": "un tavolo tranquillo all'interno per cena",
+    "pt-BR": "uma mesa tranquila interna para o jantar",
+    "hi-IN": "शांत इनडोर डिनर टेबल",
+    "vi-VN": "bàn ăn tối yên tĩnh trong nhà",
+  },
+};
+
+export function localizePresetTitle(language: string, title: string): string {
+  const mapped = PRESET_TITLE_LOCALIZATIONS[title.trim()];
+  if (!mapped) return title;
+  return mapped[language] ?? title;
 }
 
 export function buildLocalizedGreeting(
@@ -44,114 +92,115 @@ export function buildLocalizedGreeting(
   title: string,
   purpose: "initial" | "followup" | "short_notice" | "paired" = "initial"
 ): string {
+  const localTitle = localizePresetTitle(language, title);
   switch (language) {
     case "zh-CN":
       if (purpose === "followup") {
-        return `您好，我是代${requesterName}回拨的AI助手LinguaRelay，只补充确认刚才尚未落实的几项细节，不会更改已确认的内容。`;
+        return `你好，我是帮${requesterName}回电话的AI助手，刚才有几个细节还没确认清楚，方便再聊半分钟吗？`;
       }
       if (purpose === "short_notice") {
-        return `您好，我是代${requesterName}致电的AI助手，想确认原定预约是否仍然有效。`;
+        return `你好，我是帮${requesterName}打电话的AI助手，想确认下原定时间还行不行？`;
       }
-      return `您好，我是AI助手LinguaRelay，受${requesterName}委托致电确认${title}。本次通话将转写用于书面核对，请问现在方便吗？`;
+      return `你好，我是帮${requesterName}打电话的AI助手，想确认一下${localTitle}，通话会转成文字记录。现在方便聊一两句吗？`;
 
     case "zh-TW":
       if (purpose === "followup") {
-        return `您好，我是代${requesterName}回撥的AI助理LinguaRelay，僅補充確認剛才尚未落實的細節，不會更改已確認的內容。`;
+        return `你好，我是幫${requesterName}回電話的AI助理，剛才有幾個細節還沒確認清楚，方便再聊半分鐘嗎？`;
       }
       if (purpose === "short_notice") {
-        return `您好，我是代${requesterName}致電的AI助理，想確認原定預約是否仍然有效。`;
+        return `你好，我是幫${requesterName}打電話的AI助理，想確認一下原定時間還方便嗎？`;
       }
-      return `您好，我是AI助理LinguaRelay，受${requesterName}委託致電確認${title}。本次通話將轉寫用於書面核對，請問現在方便嗎？`;
+      return `你好，我是幫${requesterName}打電話的AI助理，想確認一下${localTitle}，通話會轉成文字紀錄。現在方便聊一兩句嗎？`;
 
     case "ja-JP":
       if (purpose === "followup") {
-        return `お電話ありがとうございます。${requesterName}様の代理でAIアシスタントのLinguaRelayが折り返しお電話しております。先ほど未確認だった点のみ確認させてください。`;
+        return `お世話になります。${requesterName}の代理で折り返したAIアシスタントです。未確認だった点だけ少しお伺いしてもよろしいですか。`;
       }
       if (purpose === "short_notice") {
-        return `こんにちは。${requesterName}様の代理でAIアシスタントがお電話しております。本日のご予約に変更がないか最終確認させてください。`;
+        return `こんにちは。${requesterName}のAIアシスタントです。元の予約時間で変更がないか確認です。`;
       }
-      return `こんにちは。${requesterName}様の代理でお電話しております、AIアシスタントのLinguaRelayです。${title}の確認でお時間よろしいでしょうか。記録のため内容を文字起こしします。`;
+      return `こんにちは、${requesterName}の代理でお電話したAIアシスタントです。${localTitle}の件で確認があり、内容は文字に記録されます。今よろしいですか？`;
 
     case "ko-KR":
       if (purpose === "followup") {
-        return `안녕하세요. ${requesterName}님을 대신해 다시 전화드린 AI 비서 LinguaRelay입니다. 앞서 확인되지 않은 항목만 간단히 확인하겠습니다.`;
+        return `안녕하세요, ${requesterName}님 대신 다시 전화드린 AI 비서입니다. 아까 못 확인한 부분만 잠깐 여쭤봐도 될까요?`;
       }
       if (purpose === "short_notice") {
-        return `안녕하세요. ${requesterName}님의 AI 비서입니다. 예약 일정에 변동이 없는지 최종 확인차 연락드렸습니다.`;
+        return `안녕하세요, ${requesterName}님의 AI 비서입니다. 기존 예약 시간에 변동 없는지 확인차 전화드렸어요.`;
       }
-      return `안녕하세요. ${requesterName}님을 대신해 전화드린 AI 비서 LinguaRelay입니다. ${title} 확인을 위해 연락드렸으며, 요약 전달을 위해 통화 내용이 문자 기록됩니다.`;
+      return `안녕하세요, ${requesterName}님 대신 전화드린 AI 비서입니다. ${localTitle} 확인차 연락드렸고 통화는 문자 기록됩니다. 지금 잠깐 괜찮으세요?`;
 
     case "es-US":
       if (purpose === "followup") {
-        return `Hola, soy LinguaRelay, un asistente de IA llamando nuevamente de parte de ${requesterName}. Solo necesito confirmar los detalles pendientes sin cambiar lo ya acordado.`;
+        return `Hola, soy un asistente de IA llamando de nuevo por ${requesterName}. Solo quería confirmar un par de detalles pendientes, ¿tiene un momento?`;
       }
       if (purpose === "short_notice") {
-        return `Hola, soy el asistente de IA de ${requesterName}. Llamo brevemente para reconfirmar si nuestra cita sigue en pie.`;
+        return `Hola, soy el asistente de IA de ${requesterName}, llamando rapidito para confirmar si nuestra cita sigue igual.`;
       }
-      return `Hola, soy LinguaRelay, un asistente de IA que llama en nombre de ${requesterName} respecto a ${title}. Esta llamada se transcribe para entregar un resumen escrito.`;
+      return `Hola, soy un asistente de IA llamando de parte de ${requesterName} por ${localTitle}. La llamada se transcribe. ¿Tiene un minuto?`;
 
     case "fr-FR":
       if (purpose === "followup") {
-        return `Bonjour, je suis LinguaRelay, un assistant IA rappelant pour ${requesterName}. Je souhaite uniquement confirmer les points encore en attente.`;
+        return `Bonjour, c'est un assistant IA qui rappelle pour ${requesterName}, juste pour boucler un ou deux détails encore ouverts.`;
       }
       if (purpose === "short_notice") {
-        return `Bonjour, je suis l'assistant IA de ${requesterName}. J'appelle pour reconfirmer si notre rendez-vous est toujours maintenu.`;
+        return `Bonjour, je suis l'assistant IA de ${requesterName}. J'appelle vite fait pour voir si le rendez-vous est toujours bon.`;
       }
-      return `Bonjour, je suis LinguaRelay, un assistant IA appelant au nom de ${requesterName} pour ${title}. Cet appel est transcrit afin de partager un résumé écrit.`;
+      return `Bonjour, je suis un assistant IA appelant pour ${requesterName} au sujet de ${localTitle}. L'appel est transcrit. Vous avez une minute ?`;
 
     case "de-DE":
       if (purpose === "followup") {
-        return `Guten Tag, hier ist LinguaRelay, ein KI-Assistent im Auftrag von ${requesterName}. Ich möchte nur die noch offenen Punkte kurz klären.`;
+        return `Hallo, ich bin ein KI-Assistent und rufe kurz nochmal für ${requesterName} an, um nur die offenen Punkte zu klären.`;
       }
       if (purpose === "short_notice") {
-        return `Guten Tag, ich rufe kurz im Auftrag von ${requesterName} an, um zu bestätigen, ob der Termin weiterhin gilt.`;
+        return `Hallo, hier ist der KI-Assistent von ${requesterName}. Kurze Frage: bleibt unser Termin wie geplant?`;
       }
-      return `Guten Tag, hier ist LinguaRelay, ein KI-Assistent im Auftrag von ${requesterName} wegen ${title}. Dieses Gespräch wird für eine schriftliche Zusammenfassung transkribiert.`;
+      return `Hallo, ich bin ein KI-Assistent im Auftrag von ${requesterName} wegen ${localTitle}. Das Gespräch wird transkribiert. Haben Sie kurz Zeit?`;
 
     case "it-IT":
       if (purpose === "followup") {
-        return `Salve, sono LinguaRelay, un assistente IA che richiama per conto di ${requesterName} solo per confermare i dettagli rimasti in sospeso.`;
+        return `Ciao, sono un assistente IA che richiama per ${requesterName}, solo per chiudere gli ultimi dettagli rimasti aperti.`;
       }
       if (purpose === "short_notice") {
-        return `Salve, sono l'assistente IA di ${requesterName}. Chiamo brevemente per riconfermare l'appuntamento.`;
+        return `Ciao, sono l'assistente IA di ${requesterName}. Chiamo al volo per capire se l'appuntamento è confermato.`;
       }
-      return `Salve, sono LinguaRelay, un assistente IA che chiama per conto di ${requesterName} riguardo a ${title}. Questa chiamata viene trascritta per fornire un riepilogo scritto.`;
+      return `Ciao, sono un assistente IA che chiama per ${requesterName} riguardo a ${localTitle}. La chiamata viene trascritta. Ha un minuto?`;
 
     case "pt-BR":
       if (purpose === "followup") {
-        return `Olá, sou o LinguaRelay, um assistente de IA ligando novamente em nome de ${requesterName} apenas para confirmar os detalhes pendentes.`;
+        return `Oi, sou um assistente de IA ligando de volta por ${requesterName}, só para confirmar uns detalhes que ficaram pendentes.`;
       }
       if (purpose === "short_notice") {
-        return `Olá, sou o assistente de IA de ${requesterName}. Estou ligando para reconfirmar se nosso horário continua confirmado.`;
+        return `Oi, sou o assistente de IA de ${requesterName}. Ligo rapidinho para confirmar se o horário continua valendo.`;
       }
-      return `Olá, sou o LinguaRelay, um assistente de IA ligando em nome de ${requesterName} sobre ${title}. Esta chamada é transcrita para gerar um resumo por escrito.`;
+      return `Oi, sou um assistente de IA ligando por ${requesterName} sobre ${localTitle}. A ligação é transcrita. Você tem um minutinho?`;
 
     case "hi-IN":
       if (purpose === "followup") {
-        return `नमस्ते, मैं LinguaRelay हूं, ${requesterName} की ओर से एक AI सहायक। मैं केवल बचे हुए विवरणों की पुष्टि के लिए दोबारा कॉल कर रहा हूं।`;
+        return `नमस्ते, मैं ${requesterName} की तरफ़ से दोबारा कॉल करने वाला AI सहायक हूं। बस कुछ बची हुई बातें कन्फर्म करनी थीं।`;
       }
       if (purpose === "short_notice") {
-        return `नमस्ते, मैं ${requesterName} का AI सहायक हूं। क्या हमारी मूल बुकिंग अभी भी कन्फर्म है?`;
+        return `नमस्ते, मैं ${requesterName} का AI सहायक हूं। बस यह पूछना था कि हमारी बुकिंग अभी भी पक्की है ना?`;
       }
-      return `नमस्ते, मैं LinguaRelay हूं, ${requesterName} की ओर से ${title} की पुष्टि के लिए कॉल कर रहा एक AI सहायक। लिखित सारांश के लिए यह कॉल ट्रांसक्राइब की जाएगी।`;
+      return `नमस्ते, मैं ${requesterName} की ओर से ${localTitle} के लिए कॉल करने वाला AI सहायक हूं। यह कॉल ट्रांसक्राइब होगी। क्या आपके पास एक मिनट है?`;
 
     case "vi-VN":
       if (purpose === "followup") {
-        return `Xin chào, tôi là LinguaRelay, trợ lý AI gọi lại thay cho ${requesterName} để xác nhận các thông tin còn thiếu.`;
+        return `Chào bạn, tôi là trợ lý AI gọi lại giúp ${requesterName}, chỉ hỏi nhanh vài chi tiết còn thiếu thôi.`;
       }
       if (purpose === "short_notice") {
-        return `Xin chào, tôi là trợ lý AI của ${requesterName}, gọi nhanh để xác nhận lại lịch hẹn ban đầu.`;
+        return `Chào bạn, tôi là trợ lý AI của ${requesterName}, gọi nhanh xem lịch hẹn ban đầu còn giữ không nhé.`;
       }
-      return `Xin chào, tôi là LinguaRelay, trợ lý AI gọi thay cho ${requesterName} về ${title}. Cuộc gọi này sẽ được chép lại để gửi bản tóm tắt bằng văn bản.`;
+      return `Chào bạn, tôi là trợ lý AI gọi giúp ${requesterName} về ${localTitle}. Cuộc gọi có ghi chép lại. Bạn có rảnh một phút không?`;
 
     default:
       if (purpose === "followup") {
-        return `Hi, this is LinguaRelay, an AI assistant calling back briefly for ${requesterName} to confirm only the remaining unresolved details without changing the rest of the booking.`;
+        return `Hi again! I'm an AI assistant calling back for ${requesterName} just to nail down a couple quick details we didn't finish. Got a second?`;
       }
       if (purpose === "short_notice") {
-        return `Hello, this is the AI assistant calling for ${requesterName} for a quick short-notice confirmation. Are we still confirmed as scheduled?`;
+        return `Hey there, I'm an AI assistant calling for ${requesterName} just to double-check we're still good for the appointment?`;
       }
-      return `Hello, this is LinguaRelay, an AI assistant calling on behalf of ${requesterName} regarding ${title}. This call may be transcribed to share a written summary.`;
+      return `Hi there! I'm an AI assistant calling for ${requesterName} about ${localTitle}, just letting you know this call is transcribed. Got a quick minute?`;
   }
 }
 
@@ -280,8 +329,8 @@ export function buildConversationRelayTwiml(opts: ConversationRelayTwimlOptions)
       interruptible="any"
       preemptible="true"
       turnDetection="true"
-      turnMinSilence="350"
-      speechTimeout="2000">
+      turnMinSilence="550"
+      speechTimeout="1500">
 ${params}
     </ConversationRelay>
   </Connect>
@@ -292,9 +341,9 @@ export function buildInboundPinGatherTwiml(actionUrl: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Gather numDigits="4" timeout="12" action="${escapeXml(actionUrl)}" method="POST">
-    <Say voice="Polly.Joanna">Welcome to LinguaRelay. Please enter the 4 digit pairing code shown on your browser console.</Say>
+    <Say voice="Polly.Joanna-Neural">Welcome to LinguaRelay. Please enter the 4 digit pairing code shown on your browser console.</Say>
   </Gather>
-  <Say voice="Polly.Joanna">We did not receive a pairing code. Goodbye.</Say>
+  <Say voice="Polly.Joanna-Neural">We did not receive a pairing code. Goodbye.</Say>
 </Response>`;
 }
 

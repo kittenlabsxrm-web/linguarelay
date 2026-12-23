@@ -165,6 +165,7 @@ export interface TwilioRelayMessage {
   from?: string;
   to?: string;
   voicePrompt?: string;
+  last?: boolean;
   utteranceUntilInterrupt?: string;
   digit?: string;
   description?: string;
