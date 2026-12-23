@@ -121,11 +121,20 @@ export const TASK_PRESETS: TaskPreset[] = [
 
 export const LANGUAGE_OPTIONS = [
   { code: "en-US", label: "English (US)" },
-  { code: "zh-CN", label: "Chinese (Mandarin)" },
-  { code: "ja-JP", label: "Japanese" },
-  { code: "es-US", label: "Spanish (US)" },
-  { code: "ko-KR", label: "Korean" },
+  { code: "zh-CN", label: "中文 (简体 / Mandarin)" },
+  { code: "zh-TW", label: "中文 (繁體 / Taiwan)" },
+  { code: "ja-JP", label: "日本語 (Japanese)" },
+  { code: "ko-KR", label: "한국어 (Korean)" },
+  { code: "es-US", label: "Español (Spanish)" },
+  { code: "fr-FR", label: "Français (French)" },
+  { code: "de-DE", label: "Deutsch (German)" },
+  { code: "it-IT", label: "Italiano (Italian)" },
+  { code: "pt-BR", label: "Português (Brazil)" },
+  { code: "hi-IN", label: "हिन्दी (Hindi)" },
+  { code: "vi-VN", label: "Tiếng Việt (Vietnamese)" },
 ];
+
+export const SUPPORTED_LANGUAGE_CODES = new Set(LANGUAGE_OPTIONS.map((l) => l.code));
 
 export function createPresetSlots(presetId: string, nowIso = new Date().toISOString()): ChecklistSlot[] {
   const preset = TASK_PRESETS.find((p) => p.id === presetId) ?? TASK_PRESETS[0];
@@ -176,18 +185,30 @@ export function createCustomSlot(
 
 const HEDGE_PATTERNS = [
   /\b(maybe|probably|possibly|might|should be fine|should work|around|roughly|approximately|i think|not sure|depends|check later|tentative|base price|starting at|before tax|plus fee|surcharge depends|cannot guarantee)\b/i,
-  /(可能|大概|差不多|应该可以|不确定|看情况|基础价|起步价|另外算|还没定)/,
+  /(可能|大概|差不多|应该可以|不确定|看情况|基础价|起步价|另外算|还没定|應該可以|不確定|看情況|基礎價|另計|還沒定)/,
   /(たぶん|おそらく|くらい|基本料金|別料金|未定|確認が必要|毛質によ|別途|分かりません)/,
   /\b(tal vez|quiz[aá]s|probablemente|aproximadamente|precio base|depende|m[aá]s cargo|no estoy seguro|por confirmar)\b/i,
   /(아마|대략|기본 요금|추가 요금|달라질 수|미정|확인이 필요|확실하지)/,
+  /\b(peut[- ]être|probablement|environ|prix de base|dépend|supplément|incertain|à confirmer)\b/i,
+  /\b(vielleicht|wahrscheinlich|ungefähr|basispreis|hängt ab|aufpreis|unklar|nicht sicher)\b/i,
+  /\b(forse|probabilmente|circa|prezzo base|dipende|supplemento|non sono sicuro)\b/i,
+  /\b(talvez|provavelmente|aproximadamente|preço base|depende|adicional|não tenho certeza)\b/i,
+  /(शायद|लगभग|मूल कीमत|अतिरिक्त शुल्क|निर्भर|पक्का नहीं)/,
+  /(có thể|khoảng|giá cơ bản|tùy thuộc|phụ phí|chưa chắc)/i,
 ];
 
 const CONFIRM_PATTERNS = [
   /\b(confirm|confirmed|booked|reserved|yes,? we (do|can|accept|have)|total is|all-in|includes|including|exact|we accept large dogs|no fee|free cancellation|24 hours?|48 hours?|12 hours?)\b/i,
-  /(确认|已预约|没问题|可以|包含|总价|总共|免费取消|小时前)/,
+  /(确认|已预约|没问题|可以|包含|总价|总共|免费取消|小时前|確認|已預約|沒問題|總價|總共|免費取消|小時前)/,
   /(確定|承りました|大丈夫|可能|合計|税込|無料|キャンセル無料|時間前)/,
   /\b(confirmado|confirmamos|reservado|aceptamos|total es|incluye|cancelaci[oó]n gratis|sin cargo|24 horas)\b/i,
   /(확정|예약|가능합니다|총액|포함|무료 취소|24시간)/,
+  /\b(confirmé|confirmons|réservé|acceptons|total est|tout compris|annulation gratuite|24 heures)\b/i,
+  /\b(bestätigt|bestätigen|reserviert|akzeptieren|gesamtpreis|inklusive|kostenlose stornierung|24 stunden)\b/i,
+  /\b(confermato|confermiamo|prenotato|accettiamo|totale è|tutto incluso|cancellazione gratuita|24 ore)\b/i,
+  /\b(confirmado|confirmamos|reservado|aceitamos|total é|tudo incluído|cancelamento gratuito|24 horas)\b/i,
+  /(पुष्टि|कन्फर्म|बुकिंग|कुल|शामिल|मुफ्त रद्दीकरण|24 घंटे)/,
+  /(xác nhận|đã đặt|chấp nhận|tổng cộng|bao gồm|hủy miễn phí|24 giờ)/i,
 ];
 
 const NEGATIVE_PATTERNS = [
@@ -308,15 +329,15 @@ export function extractDeterministicCandidates(
   const hasNegativeSignal = NEGATIVE_PATTERNS.some((re) => re.test(text));
 
   for (const slot of slots) {
-    // Appointment time / slot matching (EN / ZH / JA / ES / KO)
+    // Appointment time / slot matching (12 languages)
     if (
       slot.kind === "time" &&
-      /(monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}(:\d{2})?\s?(am|pm)|same[- ]day|shift|delay|later|push|周[一二三四五六日天]|星期[一二三四五六日天]|上午|下午|\d{1,2}\s?点|[月火水木金土日]曜|午前|午後|\d{1,2}\s?時|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|월요일|화요일|수요일|목요일|금요일|토요일|일요일|오전|오후|\d{1,2}\s?시)/i.test(
+      /(monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}(:\d{2})?\s?(am|pm)|same[- ]day|shift|delay|later|push|周[一二三四五六日天]|週[一二三四五六日天]|星期[一二三四五六日天]|上午|下午|\d{1,2}\s?[点點]|[月火水木金土日]曜|午前|午後|\d{1,2}\s?時|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|월요일|화요일|수요일|목요일|금요일|토요일|일요일|오전|오후|\d{1,2}\s?시|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|segunda|terça|quarta|quinta|sexta|sábado|thứ năm|thứ sáu|chiều|\d{1,2}\s?giờ)/i.test(
         text
       )
     ) {
       const timeMatch = text.match(
-        /((monday|tuesday|wednesday|thursday|friday|saturday|sunday)[^.,;!?]{0,24})|(\d{1,2}(:\d{2})?\s?(am|pm))|([月火水木金土日]曜[^。、,.]{0,12})|(周[一二三四五六日天][^，。,]{0,10})|((lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)[^.,;!?]{0,24})|([월화수목금토일]요일[^.,;!?]{0,12})/i
+        /((monday|tuesday|wednesday|thursday|friday|saturday|sunday)[^.,;!?]{0,24})|(\d{1,2}(:\d{2})?\s?(am|pm))|([月火水木金土日]曜[^。、,.]{0,12})|([周週][一二三四五六日天][^，。,]{0,10})|((lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|jeudi|viernes|donnerstag|gioved[iì]|quinta)[^.,;!?]{0,24})|([월화수목금토일]요일[^.,;!?]{0,12})|(thứ\s+\S+[^.,;!?]{0,16})/i
       );
       const value = timeMatch ? timeMatch[0].trim() : text.slice(0, 48);
       candidates.push({
@@ -324,7 +345,7 @@ export function extractDeterministicCandidates(
         speaker: "callee",
         quote: text,
         extractedValue: value,
-        hedged: hedged || (!hasConfirmSignal && /(maybe|probably|might|around|should|たぶん|可能|大概|tal vez|아마)/i.test(text)),
+        hedged: hedged || (!hasConfirmSignal && /(maybe|probably|might|around|should|たぶん|可能|大概|tal vez|아마|peut[- ]être|vielleicht|forse|talvez|có thể)/i.test(text)),
         explicitlyConfirmed:
           !hedged &&
           (hasConfirmSignal || /\bat\s+\d{1,2}(:\d{2})?\s?(am|pm)\b/i.test(text)),
@@ -333,25 +354,25 @@ export function extractDeterministicCandidates(
       });
     }
 
-    // Price matching (EN / ZH / JA / ES / KO; ignore cancellation fee-only sentences)
+    // Price matching (12 languages; ignore cancellation fee-only sentences)
     const isCancellationFeeOnly =
-      /(cancel(?:lation)?|reschedule|no[- ]show|取消|改期|キャンセル|cancelaci[oó]n|취소)/i.test(text) &&
-      !/(total|all[- ]in|base price|quote|starting at|总价|总共|基础价|合計|総額|基本料金|precio base|todo incluido|총액|기본 요금)/i.test(
+      /(cancel(?:lation)?|reschedule|no[- ]show|取消|改期|キャンセル|cancelaci[oó]n|취소|annulation|stornierung|cancellazione|cancelamento|रद्दीकरण|hủy)/i.test(text) &&
+      !/(total|all[- ]in|base price|quote|starting at|总价|总共|總價|總共|基础价|基礎價|合計|総額|基本料金|precio base|todo incluido|총액|기본 요금|tout compris|gesamtpreis|totale|tudo incluído|tổng cộng)/i.test(
         text
       );
     if (
       slot.kind === "price" &&
       !isCancellationFeeOnly &&
-      /(\$\s?\d+|\d+\s?(dollars?|usd|ドル|円|美元|元|d[oó]lares|달러|원)|base price|total|quote|surcharge|总价|总共|基础价|加价|合計|総額|基本料金|追加料金|precio base|todo incluido|총액|기본 요금|추가 요금)/i.test(
+      /(\$\s?\d+|\d+\s?(dollars?|usd|€|eur|euros?|ドル|円|美元|元|d[oó]lares|달러|원|đô|đồng)|base price|total|quote|surcharge|总价|总共|總價|總共|基础价|基礎價|加价|加價|合計|総額|基本料金|追加料金|precio base|todo incluido|총액|기본 요금|추가 요금|tout compris|prix de base|gesamtpreis|basispreis|totale|prezzo base|tổng cộng|giá cơ bản)/i.test(
         text
       )
     ) {
-      const priceMatch = text.match(/(\$\s?\d+(?:\.\d{2})?)|(\d+\s?(?:ドル|円|美元|d[oó]lares|달러|원))/i);
-      const explicitAllIn = /(all[- ]in|including|includes|包含|共|合計|税込|todo incluido|포함|총액)/i.test(text);
+      const priceMatch = text.match(/(\$\s?\d+(?:\.\d{2})?)|(€\s?\d+(?:\.\d{2})?)|(\d+\s?(?:dollars?|euros?|€|ドル|円|美元|d[oó]lares|달러|원|đô|đồng))/i);
+      const explicitAllIn = /(all[- ]in|including|includes|包含|共|合計|税込|todo incluido|포함|총액|tout compris|inklusive|tutto incluso|tudo incluído|bao gồm)/i.test(text);
       const isBaseOnly =
-        /(base price|starting at|before|plus|extra|depends|基础价|起步价|另外算|看情况|基本料金|別途|毛質によ|precio base|depende|m[aá]s cargo|기본 요금|추가 요금|달라질 수)/i.test(
+        /(base price|starting at|before|plus|extra|depends|基础价|基礎價|起步价|另外算|另計|看情况|基本料金|別途|毛質によ|precio base|depende|m[aá]s cargo|기본 요금|추가 요금|달라질 수|prix de base|dépend|basispreis|hängt ab|prezzo base|dipende|preço base|giá cơ bản|tùy thuộc)/i.test(
           text
-        ) || (/(surcharge|追加料金|加价)/i.test(text) && !explicitAllIn);
+        ) || (/(surcharge|追加料金|加价|加價|supplément|aufpreis|supplemento|adicional|phụ phí)/i.test(text) && !explicitAllIn);
       const value = priceMatch
         ? isBaseOnly
           ? `Base ${priceMatch[0]} (surcharge unclear)`
@@ -369,15 +390,15 @@ export function extractDeterministicCandidates(
       });
     }
 
-    // Boolean acceptance (EN / ZH / JA / ES / KO; ignore pure pricing/surcharge mentions)
+    // Boolean acceptance (12 languages; ignore pure pricing/surcharge mentions)
     const isBooleanAcceptanceContext =
-      /(accept|allow|take|welcome|refuse|decline|don't accept|do not accept|no large dogs|cannot do|can't do|indoor|quiet|away from the bar|patio|available|reserved|接受|可以|没问题|不接受|大丈夫|可能|対応|ok|aceptamos|permitimos|가능|받습니다)/i.test(
+      /(accept|allow|take|welcome|refuse|decline|don't accept|do not accept|no large dogs|cannot do|can't do|indoor|quiet|away from the bar|patio|available|reserved|接受|可以|没问题|沒問題|不接受|大丈夫|可能|対応|ok|aceptamos|permitimos|가능|받습니다|acceptons|akzeptieren|accettiamo|aceitamos|chấp nhận)/i.test(
         text
       );
     if (
       slot.kind === "boolean" &&
       isBooleanAcceptanceContext &&
-      /(large dog|golden|65\s?lb|big dog|indoor|quiet|away from the bar|patio|table|大型犬|金毛|室内|安静|大きい犬|perros? grandes?|interior|대형견|실내)/i.test(
+      /(large dog|golden|65\s?lb|big dog|indoor|quiet|away from the bar|patio|table|大型犬|金毛|室内|室內|安静|安靜|大きい犬|perros? grandes?|interior|대형견|실내|grands? chiens?|große hunde|cani di grossa taglia|cães grandes|chó lớn)/i.test(
         text
       )
     ) {
@@ -398,15 +419,15 @@ export function extractDeterministicCandidates(
       });
     }
 
-    // Policy (EN / ZH / JA / ES / KO)
+    // Policy (12 languages)
     if (
       slot.kind === "policy" &&
-      /(cancel|reschedule|no[- ]show|notice|fee|grace period|allergy|peanut|nut[- ]free|24[- ]hour|48[- ]hour|取消|改期|违约金|小时前|过敏|キャンセル|無料|時間前|アレルギー|cancelaci[oó]n|aviso|horas|취소|위약금|시간)/i.test(
+      /(cancel|reschedule|no[- ]show|notice|fee|grace period|allergy|peanut|nut[- ]free|24[- ]hour|48[- ]hour|取消|改期|违约金|違約金|小时前|小時前|过敏|過敏|キャンセル|無料|時間前|アレルギー|cancelaci[oó]n|aviso|horas|취소|위약금|시간|annulation|heures|stornierung|stunden|cancellazione|ore|cancelamento|hủy|giờ)/i.test(
         text
       )
     ) {
       const isPolicyClear =
-        /(24[- ]hour|48[- ]hour|12[- ]hour|no fee|free cancellation|\$\d+\s?fee|cannot guarantee|nut[- ]free|separate prep|免费取消|24小时|48小时|キャンセル無料|24時間|48時間|無料|cancelaci[oó]n gratis|24 horas|무료 취소|24시간)/i.test(
+        /(24[- ]hour|48[- ]hour|12[- ]hour|no fee|free cancellation|\$\d+\s?fee|cannot guarantee|nut[- ]free|separate prep|免费取消|免費取消|24小时|24小時|48小时|48小時|キャンセル無料|24時間|48時間|無料|cancelaci[oó]n gratis|24 horas|무료 취소|24시간|annulation gratuite|24 heures|kostenlose stornierung|24 stunden|cancellazione gratuita|24 ore|cancelamento gratuito|hủy miễn phí|24 giờ)/i.test(
           text
         );
       const value = isPolicyClear ? text.slice(0, 72) : "Policy mentioned without clear terms";

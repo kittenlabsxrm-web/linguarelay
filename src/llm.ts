@@ -4,9 +4,16 @@ import type { ChecklistSlot, Env, TaskCard, WhisperCommand } from "./types";
 export const LATENCY_FILLER_PHRASES: Record<string, string> = {
   "en-US": "One moment while I check those details.",
   "zh-CN": "请稍等一下，我确认一下信息。",
+  "zh-TW": "請稍等一下，我確認一下資訊。",
   "ja-JP": "確認しておりますので、少々お待ちください。",
-  "es-US": "Un momento mientras confirmo esos detalles.",
   "ko-KR": "잠시만 기다려 주세요. 내용을 확인하고 있습니다.",
+  "es-US": "Un momento mientras confirmo esos detalles.",
+  "fr-FR": "Un instant, je vérifie ces détails.",
+  "de-DE": "Einen Moment bitte, ich prüfe die Angaben.",
+  "it-IT": "Un momento mentre verifico questi dettagli.",
+  "pt-BR": "Um momento enquanto confirmo esses detalhes.",
+  "hi-IN": "एक क्षण रुकिए, मैं विवरण की जांच कर रहा हूं।",
+  "vi-VN": "Vui lòng đợi một chút, tôi đang kiểm tra thông tin.",
 };
 
 export interface AgentReplyContext {
@@ -330,30 +337,67 @@ export async function extractHybridSlotCandidates(
 }
 
 function buildDeterministicReply(ctx: AgentReplyContext, unresolved: ChecklistSlot[]): string {
+  const lang = ctx.task.targetLanguage;
+  const next = unresolved[0];
+
+  if (unresolved.length === 0) {
+    switch (lang) {
+      case "zh-CN": return `太感谢了！${ctx.task.requesterName}需要的所有信息都已确认，祝您愉快！`;
+      case "zh-TW": return `太感謝了！${ctx.task.requesterName}需要的所有資訊都已確認，祝您愉快！`;
+      case "ja-JP": return `ありがとうございます。${ctx.task.requesterName}様の確認事項がすべて揃いました。失礼いたします。`;
+      case "ko-KR": return `감사합니다. ${ctx.task.requesterName}님의 모든 확인 사항이 완료되었습니다. 좋은 하루 보내세요.`;
+      case "es-US": return `Muchas gracias. Ya tengo todos los detalles confirmados para ${ctx.task.requesterName}.`;
+      case "fr-FR": return `Merci beaucoup ! Tous les détails sont confirmés pour ${ctx.task.requesterName}. Bonne journée.`;
+      case "de-DE": return `Vielen Dank! Alle Angaben für ${ctx.task.requesterName} sind bestätigt. Schönen Tag noch.`;
+      case "it-IT": return `Grazie mille! Tutti i dettagli sono confermati per ${ctx.task.requesterName}. Buona giornata.`;
+      case "pt-BR": return `Muito obrigado! Todos os detalhes estão confirmados para ${ctx.task.requesterName}.`;
+      case "hi-IN": return `बहुत धन्यवाद! ${ctx.task.requesterName} के लिए सभी विवरण कन्फर्म हो गए हैं।`;
+      case "vi-VN": return `Cảm ơn rất nhiều! Tất cả thông tin cho ${ctx.task.requesterName} đã được xác nhận.`;
+      default: return `Thank you so much! I have all required details confirmed for ${ctx.task.requesterName}. Have a great day.`;
+    }
+  }
+
   if (ctx.appliedWhisper) {
-    const nextSlot = unresolved[0];
-    const followQuestion = nextSlot
-      ? ` Also, could you confirm ${nextSlot.label.toLowerCase()}?`
-      : " If that works, could you confirm everything clearly?";
-    return `Got it, thanks. ${ctx.task.requesterName} just updated the preference: ${summarizeWhisperForTarget(ctx.appliedWhisper.text)}.${followQuestion}`;
+    if (lang === "zh-CN") return `好的，${ctx.task.requesterName}刚才更新了要求，请帮我们明确确认${next.label}。`;
+    if (lang === "zh-TW") return `好的，${ctx.task.requesterName}剛才更新了要求，請幫我們明確確認${next.label}。`;
+    if (lang === "ja-JP") return `承知しました。${ctx.task.requesterName}様より要望の更新がありましたので、${next.label}を正確にご確認いただけますか。`;
+    if (lang === "es-US") return `Entendido. ${ctx.task.requesterName} actualizó su preferencia; por favor confirme ${next.label}.`;
+    if (lang === "fr-FR") return `C'est noté. ${ctx.task.requesterName} a mis à jour sa préférence : pouvez-vous confirmer ${next.label} ?`;
+    return `Got it, thanks. ${ctx.task.requesterName} just updated the preference: ${summarizeWhisperForTarget(ctx.appliedWhisper.text)}. Could you confirm ${next.label.toLowerCase()}?`;
   }
 
   if (ctx.purpose === "short_notice") {
-    return `Thank you for the update. Just to be completely sure for ${ctx.task.requesterName}, is the original appointment still confirmed as scheduled, or is there a specific time change?`;
+    switch (lang) {
+      case "zh-CN": return `感谢回复。请问${ctx.task.requesterName}的原定预约时间是否确定不变，还是需要具体调整？`;
+      case "zh-TW": return `感謝回覆。請問${ctx.task.requesterName}的原定預約時間是否確定不變，還是需要具體調整？`;
+      case "ja-JP": return `ありがとうございます。${ctx.task.requesterName}様のご予約は元の時刻のままで確定でしょうか。`;
+      case "es-US": return `Gracias. Para confirmar, ¿la cita original de ${ctx.task.requesterName} sigue en pie sin cambios?`;
+      case "fr-FR": return `Merci. Pour être sûr, le rendez-vous initial de ${ctx.task.requesterName} est-il toujours maintenu ?`;
+      default: return `Thank you for the update. Just to be completely sure for ${ctx.task.requesterName}, is the original appointment still confirmed as scheduled, or is there a specific time change?`;
+    }
   }
 
-  if (unresolved.length === 0) {
-    return `Thank you so much! I have all required details confirmed for ${ctx.task.requesterName}. Have a great day.`;
+  switch (lang) {
+    case "zh-CN": return `好的，接下来能帮我们明确确认一下「${next.label}」吗？`;
+    case "zh-TW": return `好的，接下來能幫我們明確確認一下「${next.label}」嗎？`;
+    case "ja-JP": return `ありがとうございます。次に「${next.label}」について正確に確認させていただけますか。`;
+    case "ko-KR": return `감사합니다. 다음으로 '${next.label}' 항목을 정확히 확인해 주시겠어요?`;
+    case "es-US": return `Gracias. ¿Podría confirmar exactamente ${next.label}?`;
+    case "fr-FR": return `Merci. Pouvez-vous confirmer précisément : ${next.label} ?`;
+    case "de-DE": return `Danke. Könnten Sie bitte genau bestätigen: ${next.label}?`;
+    case "it-IT": return `Grazie. Potrebbe confermare esattamente: ${next.label}?`;
+    case "pt-BR": return `Obrigado. Poderia confirmar exatamente: ${next.label}?`;
+    case "hi-IN": return `धन्यवाद। क्या आप स्पष्ट रूप से पुष्टि कर सकते हैं: ${next.label}?`;
+    case "vi-VN": return `Cảm ơn. Bạn có thể xác nhận chính xác: ${next.label} không?`;
+    default:
+      if (next.status === "ambiguous") {
+        return `Thanks for mentioning that. Just to make sure we record the exact detail correctly for ${next.label.toLowerCase()}, could you confirm the final specific answer?`;
+      }
+      if (next.status === "conflict") {
+        return `I want to double-check a small discrepancy regarding ${next.label.toLowerCase()}. Earlier we noted ${next.confirmedValue}, and now I heard ${next.proposedChange}. Which one should we record?`;
+      }
+      return `Thanks! Next, could you help confirm ${next.label.toLowerCase()}: ${next.requirement}?`;
   }
-
-  const next = unresolved[0];
-  if (next.status === "ambiguous") {
-    return `Thanks for mentioning that. Just to make sure we record the exact detail correctly for ${next.label.toLowerCase()}, could you confirm the final specific answer?`;
-  }
-  if (next.status === "conflict") {
-    return `I want to double-check a small discrepancy regarding ${next.label.toLowerCase()}. Earlier we noted ${next.confirmedValue}, and now I heard ${next.proposedChange}. Which one should we record?`;
-  }
-  return `Thanks! Next, could you help confirm ${next.label.toLowerCase()}: ${next.requirement}?`;
 }
 
 function summarizeWhisperForTarget(raw: string): string {

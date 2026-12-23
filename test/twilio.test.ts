@@ -66,10 +66,17 @@ test("buildInboundPinGatherTwiml gathers 4-digit pairing code and OPEN_DEMO_MODE
   assert.equal(isOutboundAllowed("+442071234567", openEnv).ok, false);
 });
 
-test("buildLocalizedGreeting produces native AI-disclosed greetings for all 5 languages", () => {
-  assert.match(buildLocalizedGreeting("ja-JP", "Yefan", "予約", "initial"), /AIアシスタント/);
+test("buildLocalizedGreeting produces native AI-disclosed greetings for all 12 languages", () => {
   assert.match(buildLocalizedGreeting("zh-CN", "Yefan", "预约", "initial"), /AI助手/);
-  assert.match(buildLocalizedGreeting("es-US", "Yefan", "cita", "initial"), /asistente de IA/i);
+  assert.match(buildLocalizedGreeting("zh-TW", "Yefan", "預約", "initial"), /AI助理/);
+  assert.match(buildLocalizedGreeting("ja-JP", "Yefan", "予約", "initial"), /AIアシスタント/);
   assert.match(buildLocalizedGreeting("ko-KR", "Yefan", "예약", "initial"), /AI 비서/);
+  assert.match(buildLocalizedGreeting("es-US", "Yefan", "cita", "initial"), /asistente de IA/i);
+  assert.match(buildLocalizedGreeting("fr-FR", "Yefan", "rdv", "initial"), /assistant IA/i);
+  assert.match(buildLocalizedGreeting("de-DE", "Yefan", "Termin", "initial"), /KI-Assistent/i);
+  assert.match(buildLocalizedGreeting("it-IT", "Yefan", "appuntamento", "initial"), /assistente IA/i);
+  assert.match(buildLocalizedGreeting("pt-BR", "Yefan", "reserva", "initial"), /assistente de IA/i);
+  assert.match(buildLocalizedGreeting("hi-IN", "Yefan", "बुकिंग", "initial"), /AI सहायक/);
+  assert.match(buildLocalizedGreeting("vi-VN", "Yefan", "lịch hẹn", "initial"), /trợ lý AI/i);
   assert.match(buildLocalizedGreeting("en-US", "Yefan", "booking", "initial"), /AI assistant/i);
 });

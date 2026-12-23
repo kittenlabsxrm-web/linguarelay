@@ -13,12 +13,26 @@ export function getVoiceForLanguage(language: string): { ttsProvider: string; vo
   switch (language) {
     case "zh-CN":
       return { ttsProvider: "google", voice: "cmn-CN-Wavenet-A" };
+    case "zh-TW":
+      return { ttsProvider: "google", voice: "cmn-TW-Wavenet-A" };
     case "ja-JP":
       return { ttsProvider: "google", voice: "ja-JP-Neural2-B" };
-    case "es-US":
-      return { ttsProvider: "google", voice: "es-US-Neural2-A" };
     case "ko-KR":
       return { ttsProvider: "google", voice: "ko-KR-Neural2-A" };
+    case "es-US":
+      return { ttsProvider: "google", voice: "es-US-Neural2-A" };
+    case "fr-FR":
+      return { ttsProvider: "google", voice: "fr-FR-Neural2-A" };
+    case "de-DE":
+      return { ttsProvider: "google", voice: "de-DE-Neural2-A" };
+    case "it-IT":
+      return { ttsProvider: "google", voice: "it-IT-Neural2-A" };
+    case "pt-BR":
+      return { ttsProvider: "google", voice: "pt-BR-Neural2-A" };
+    case "hi-IN":
+      return { ttsProvider: "google", voice: "hi-IN-Neural2-A" };
+    case "vi-VN":
+      return { ttsProvider: "google", voice: "vi-VN-Wavenet-A" };
     default:
       return { ttsProvider: "google", voice: "en-US-Journey-F" };
   }
@@ -31,6 +45,24 @@ export function buildLocalizedGreeting(
   purpose: "initial" | "followup" | "short_notice" | "paired" = "initial"
 ): string {
   switch (language) {
+    case "zh-CN":
+      if (purpose === "followup") {
+        return `您好，我是代${requesterName}回拨的AI助手LinguaRelay，只补充确认刚才尚未落实的几项细节，不会更改已确认的内容。`;
+      }
+      if (purpose === "short_notice") {
+        return `您好，我是代${requesterName}致电的AI助手，想确认原定预约是否仍然有效。`;
+      }
+      return `您好，我是AI助手LinguaRelay，受${requesterName}委托致电确认${title}。本次通话将转写用于书面核对，请问现在方便吗？`;
+
+    case "zh-TW":
+      if (purpose === "followup") {
+        return `您好，我是代${requesterName}回撥的AI助理LinguaRelay，僅補充確認剛才尚未落實的細節，不會更改已確認的內容。`;
+      }
+      if (purpose === "short_notice") {
+        return `您好，我是代${requesterName}致電的AI助理，想確認原定預約是否仍然有效。`;
+      }
+      return `您好，我是AI助理LinguaRelay，受${requesterName}委託致電確認${title}。本次通話將轉寫用於書面核對，請問現在方便嗎？`;
+
     case "ja-JP":
       if (purpose === "followup") {
         return `お電話ありがとうございます。${requesterName}様の代理でAIアシスタントのLinguaRelayが折り返しお電話しております。先ほど未確認だった点のみ確認させてください。`;
@@ -40,14 +72,14 @@ export function buildLocalizedGreeting(
       }
       return `こんにちは。${requesterName}様の代理でお電話しております、AIアシスタントのLinguaRelayです。${title}の確認でお時間よろしいでしょうか。記録のため内容を文字起こしします。`;
 
-    case "zh-CN":
+    case "ko-KR":
       if (purpose === "followup") {
-        return `您好，我是代${requesterName}回拨的AI助手LinguaRelay，只补充确认刚才尚未落实的几项细节，不会更改已确认的内容。`;
+        return `안녕하세요. ${requesterName}님을 대신해 다시 전화드린 AI 비서 LinguaRelay입니다. 앞서 확인되지 않은 항목만 간단히 확인하겠습니다.`;
       }
       if (purpose === "short_notice") {
-        return `您好，我是代${requesterName}致电的AI助手，想确认原定预约是否仍然有效。`;
+        return `안녕하세요. ${requesterName}님의 AI 비서입니다. 예약 일정에 변동이 없는지 최종 확인차 연락드렸습니다.`;
       }
-      return `您好，我是AI助手LinguaRelay，受${requesterName}委托致电确认${title}。本次通话将转写用于书面核对，请问现在方便吗？`;
+      return `안녕하세요. ${requesterName}님을 대신해 전화드린 AI 비서 LinguaRelay입니다. ${title} 확인을 위해 연락드렸으며, 요약 전달을 위해 통화 내용이 문자 기록됩니다.`;
 
     case "es-US":
       if (purpose === "followup") {
@@ -58,14 +90,59 @@ export function buildLocalizedGreeting(
       }
       return `Hola, soy LinguaRelay, un asistente de IA que llama en nombre de ${requesterName} respecto a ${title}. Esta llamada se transcribe para entregar un resumen escrito.`;
 
-    case "ko-KR":
+    case "fr-FR":
       if (purpose === "followup") {
-        return `안녕하세요. ${requesterName}님을 대신해 다시 전화드린 AI 비서 LinguaRelay입니다. 앞서 확인되지 않은 항목만 간단히 확인하겠습니다.`;
+        return `Bonjour, je suis LinguaRelay, un assistant IA rappelant pour ${requesterName}. Je souhaite uniquement confirmer les points encore en attente.`;
       }
       if (purpose === "short_notice") {
-        return `안녕하세요. ${requesterName}님의 AI 비서입니다. 예약 일정에 변동이 없는지 최종 확인차 연락드렸습니다.`;
+        return `Bonjour, je suis l'assistant IA de ${requesterName}. J'appelle pour reconfirmer si notre rendez-vous est toujours maintenu.`;
       }
-      return `안녕하세요. ${requesterName}님을 대신해 전화드린 AI 비서 LinguaRelay입니다. ${title} 확인을 위해 연락드렸으며, 요약 전달을 위해 통화 내용이 문자 기록됩니다.`;
+      return `Bonjour, je suis LinguaRelay, un assistant IA appelant au nom de ${requesterName} pour ${title}. Cet appel est transcrit afin de partager un résumé écrit.`;
+
+    case "de-DE":
+      if (purpose === "followup") {
+        return `Guten Tag, hier ist LinguaRelay, ein KI-Assistent im Auftrag von ${requesterName}. Ich möchte nur die noch offenen Punkte kurz klären.`;
+      }
+      if (purpose === "short_notice") {
+        return `Guten Tag, ich rufe kurz im Auftrag von ${requesterName} an, um zu bestätigen, ob der Termin weiterhin gilt.`;
+      }
+      return `Guten Tag, hier ist LinguaRelay, ein KI-Assistent im Auftrag von ${requesterName} wegen ${title}. Dieses Gespräch wird für eine schriftliche Zusammenfassung transkribiert.`;
+
+    case "it-IT":
+      if (purpose === "followup") {
+        return `Salve, sono LinguaRelay, un assistente IA che richiama per conto di ${requesterName} solo per confermare i dettagli rimasti in sospeso.`;
+      }
+      if (purpose === "short_notice") {
+        return `Salve, sono l'assistente IA di ${requesterName}. Chiamo brevemente per riconfermare l'appuntamento.`;
+      }
+      return `Salve, sono LinguaRelay, un assistente IA che chiama per conto di ${requesterName} riguardo a ${title}. Questa chiamata viene trascritta per fornire un riepilogo scritto.`;
+
+    case "pt-BR":
+      if (purpose === "followup") {
+        return `Olá, sou o LinguaRelay, um assistente de IA ligando novamente em nome de ${requesterName} apenas para confirmar os detalhes pendentes.`;
+      }
+      if (purpose === "short_notice") {
+        return `Olá, sou o assistente de IA de ${requesterName}. Estou ligando para reconfirmar se nosso horário continua confirmado.`;
+      }
+      return `Olá, sou o LinguaRelay, um assistente de IA ligando em nome de ${requesterName} sobre ${title}. Esta chamada é transcrita para gerar um resumo por escrito.`;
+
+    case "hi-IN":
+      if (purpose === "followup") {
+        return `नमस्ते, मैं LinguaRelay हूं, ${requesterName} की ओर से एक AI सहायक। मैं केवल बचे हुए विवरणों की पुष्टि के लिए दोबारा कॉल कर रहा हूं।`;
+      }
+      if (purpose === "short_notice") {
+        return `नमस्ते, मैं ${requesterName} का AI सहायक हूं। क्या हमारी मूल बुकिंग अभी भी कन्फर्म है?`;
+      }
+      return `नमस्ते, मैं LinguaRelay हूं, ${requesterName} की ओर से ${title} की पुष्टि के लिए कॉल कर रहा एक AI सहायक। लिखित सारांश के लिए यह कॉल ट्रांसक्राइब की जाएगी।`;
+
+    case "vi-VN":
+      if (purpose === "followup") {
+        return `Xin chào, tôi là LinguaRelay, trợ lý AI gọi lại thay cho ${requesterName} để xác nhận các thông tin còn thiếu.`;
+      }
+      if (purpose === "short_notice") {
+        return `Xin chào, tôi là trợ lý AI của ${requesterName}, gọi nhanh để xác nhận lại lịch hẹn ban đầu.`;
+      }
+      return `Xin chào, tôi là LinguaRelay, trợ lý AI gọi thay cho ${requesterName} về ${title}. Cuộc gọi này sẽ được chép lại để gửi bản tóm tắt bằng văn bản.`;
 
     default:
       if (purpose === "followup") {

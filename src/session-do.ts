@@ -11,6 +11,7 @@ import {
   detectIvrMenuChoice,
   enqueueWhisper,
   evaluateShortNoticeOutcome,
+  SUPPORTED_LANGUAGE_CODES,
   TASK_PRESETS,
 } from "./checklist";
 import {
@@ -801,8 +802,7 @@ export class TaskSessionDO extends DurableObject<Env> {
   async switchTargetLanguage(newLanguage: string): Promise<TaskSnapshot> {
     const task = this.readTask();
     if (!task) throw new Error("Task not initialized");
-    const allowed = new Set(["en-US", "zh-CN", "ja-JP", "es-US", "ko-KR"]);
-    if (!allowed.has(newLanguage)) {
+    if (!SUPPORTED_LANGUAGE_CODES.has(newLanguage)) {
       throw new Error(`Unsupported targetLanguage: ${newLanguage}`);
     }
     const now = new Date().toISOString();

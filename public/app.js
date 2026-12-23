@@ -7,7 +7,66 @@ const state = {
   demoToken: "",
   audioEnabled: false,
   lastSpokenId: null,
+  uiLang: "en",
 };
+
+const UI_COPY = {
+  en: {
+    subtitle: "Cross-language & accessible AI phone accountability proxy",
+    setupTitle: "1. Pre-Call Task Card & Mandatory Checklist",
+    createBtn: "Create Task & Open Console",
+    startCall: "Start Call",
+    endCall: "End Call",
+    newTask: "New Task",
+    auditTitle: "Evidence-Backed Audit Table",
+    whisperTitle: "Private Whisper Command Queue",
+    whisperBtn: "Queue Whisper",
+    stopBtn: "Stop Speaking",
+    followupTitle: "Scoped Follow-up (Gap Recovery)",
+    followupBtn: "1-Click Scoped Follow-up",
+    shortNoticeTitle: "Short-Notice Re-Confirmation",
+    langToggle: "中文",
+  },
+  zh: {
+    subtitle: "跨语言与无障碍 AI 电话承诺代办控制台",
+    setupTitle: "1. 拨号前任务卡与必答核对清单",
+    createBtn: "创建任务并打开控制台",
+    startCall: "开始通话",
+    endCall: "挂断通话",
+    newTask: "新建任务",
+    auditTitle: "对方原话证据核对表",
+    whisperTitle: "私密母语耳语队列（不漏给对方）",
+    whisperBtn: "发送耳语",
+    stopBtn: "立即停说",
+    followupTitle: "精准范围补问（Gap Follow-up）",
+    followupBtn: "一键补问未确认项",
+    shortNoticeTitle: "临近出发短通知确认",
+    langToggle: "EN",
+  },
+};
+
+function applyUiLanguage() {
+  const c = UI_COPY[state.uiLang];
+  const sub = document.querySelector(".subtitle");
+  if (sub) sub.textContent = c.subtitle;
+  const setupH2 = document.querySelector("#setupPanel .section-head h2");
+  if (setupH2) setupH2.textContent = c.setupTitle;
+  $("createTaskBtn").textContent = c.createBtn;
+  $("startInitialCallBtn").textContent = c.startCall;
+  $("endCallBtn").textContent = c.endCall;
+  $("newTaskBtn").textContent = c.newTask;
+  const whH3 = document.querySelector(".whisper-head h3");
+  if (whH3) whH3.textContent = c.whisperTitle;
+  const whSubmit = document.querySelector("#whisperForm button[type='submit']");
+  if (whSubmit) whSubmit.textContent = c.whisperBtn;
+  $("urgentStopBtn").textContent = c.stopBtn;
+  $("followupBtn").textContent = c.followupBtn;
+  const rightCards = document.querySelectorAll(".right-stack .card .section-head h2");
+  if (rightCards[0]) rightCards[0].textContent = c.auditTitle;
+  if (rightCards[1]) rightCards[1].textContent = c.followupTitle;
+  if (rightCards[2]) rightCards[2].textContent = c.shortNoticeTitle;
+  $("uiLangToggleBtn").textContent = c.langToggle;
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -45,6 +104,13 @@ async function loadMeta() {
   $("targetLangSelect").innerHTML = langOpts;
   $("nativeLangSelect").value = "zh-CN";
   $("targetLangSelect").value = "en-US";
+  const swSel = $("switchLangSelect");
+  if (swSel) {
+    swSel.innerHTML = meta.languages
+      .map((l) => `<option value="${l.code}">${escapeHtml(l.label)}</option>`)
+      .join("");
+    swSel.value = "en-US";
+  }
 
   const tb = $("twilioBadge");
   if (meta.twilioConfigured) {
@@ -536,4 +602,10 @@ $("triggerShortNoticeNowBtn").addEventListener("click", async () => {
   }
 });
 
+$("uiLangToggleBtn").addEventListener("click", () => {
+  state.uiLang = state.uiLang === "en" ? "zh" : "en";
+  applyUiLanguage();
+});
+
+applyUiLanguage();
 loadMeta().catch((err) => showToast(err.message));

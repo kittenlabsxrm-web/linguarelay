@@ -313,4 +313,26 @@ test("multilingual hedge patterns catch Japanese, Spanish, and Korean uncertaint
     }).status,
     "ambiguous"
   );
+  assert.equal(
+    applyEvidenceToSlot(base, {
+      slotKey: base.key,
+      speaker: "callee",
+      quote: "Le prix de base est 60€, mais ça dépend du chien.",
+      extractedValue: "Base 60€",
+      timestamp: NOW,
+      callLegId: "leg_fr",
+    }).status,
+    "ambiguous"
+  );
+  assert.equal(
+    applyEvidenceToSlot(base, {
+      slotKey: base.key,
+      speaker: "callee",
+      quote: "基礎價是60美元，大型犬另外算。",
+      extractedValue: "Base $60",
+      timestamp: NOW,
+      callLegId: "leg_zhtw",
+    }).status,
+    "ambiguous"
+  );
 });
