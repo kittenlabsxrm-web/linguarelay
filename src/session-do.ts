@@ -1074,4 +1074,49 @@ export class TaskSessionDO extends DurableObject<Env> {
       }
     }
   }
+
+  async recordCallRecording(input: {
+    legId?: string;
+    callSid?: string;
+    recordingSid: string;
+    recordingUrl: string;
+    durationSec?: number | null;
+  }): Promise<TaskSnapshot> {
+    const task = this.readTask();
+    if (!task) throw new Error("Task not initialized");
+    const legs = this.readCallLegs();
+    const targetLeg =
+      (input.legId && input.legId !== "paired"
+        ? legs.find((l) => l.id === input.legId)
+        : undefined) ??
+      (input.callSid ? legs.find((l) => l.callSid === input.callSid) : undefined) ??
+      legs[legs.length - 1];
+
+    if (targetLeg) {
+      targetLeg.recordingSid = input.recordingSid;
+      targetLeg.recordingUrl = input.recordingUrl;
+      targetLeg.recordingDurationSec = input.durationSec ?? null;
+      this.writeCallLeg(targetLeg);
+    }
+
+    const durationStr =
+      typeof input.durationSec === "number" && Number.isFinite(input.durationSec)
+        ? `, ${input.durationSec}s`
+        : "";
+    this.appendTranscript({
+      id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+      callLegId: targetLeg?.id ?? "system",
+      speaker: "system",
+      originalText: `Dual-channel recording ready (${input.recordingSid}${durationStr}). Play in Twilio Console -> Monitor -> Logs -> Recordings.`,
+      originalLanguage: "en-US",
+      translatedText: null,
+      translatedLanguage: null,
+      turnVersion: task.turnVersion,
+      timestamp: new Date().toISOString(),
+    });
+
+    const snap = this.buildSnapshot();
+    this.broadcastUi({ type: "snapshot", snapshot: snap });
+    return snap;
+  }
 }

@@ -101,7 +101,7 @@ export function buildLocalizedGreeting(
       if (purpose === "short_notice") {
         return `你好，我是帮${requesterName}打电话的AI助手，想确认下原定时间还行不行？`;
       }
-      return `你好，我是帮${requesterName}打电话的AI助手，想确认一下${localTitle}，通话会转成文字记录。现在方便聊一两句吗？`;
+      return `你好，我是帮${requesterName}打电话的AI助手，想确认一下${localTitle}，通话会录音并转成文字记录。现在方便聊一两句吗？`;
 
     case "zh-TW":
       if (purpose === "followup") {
@@ -200,7 +200,7 @@ export function buildLocalizedGreeting(
       if (purpose === "short_notice") {
         return `Hey there, I'm an AI assistant calling for ${requesterName} just to double-check we're still good for the appointment?`;
       }
-      return `Hi there! I'm an AI assistant calling for ${requesterName} about ${localTitle}, just letting you know this call is transcribed. Got a quick minute?`;
+      return `Hi there! I'm an AI assistant calling for ${requesterName} about ${localTitle}, just letting you know this call is recorded and transcribed. Got a quick minute?`;
   }
 }
 
@@ -357,6 +357,7 @@ export interface ConversationRelayTwimlOptions {
   language: string;
   hints?: string;
   codeSwitchMulti?: boolean;
+  recordingStatusCallbackUrl?: string;
   customParameters?: Record<string, string>;
 }
 
@@ -371,10 +372,13 @@ export function buildConversationRelayTwiml(opts: ConversationRelayTwimlOptions)
     .join("\n");
 
   const hintsAttr = opts.hints ? `\n      hints="${escapeXml(opts.hints)}"` : "";
+  const recordingBlock = opts.recordingStatusCallbackUrl
+    ? `  <Start>\n    <Recording channels="dual" recordingStatusCallback="${escapeXml(opts.recordingStatusCallbackUrl)}" recordingStatusCallbackEvent="completed" />\n  </Start>\n`
+    : "";
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Connect action="${escapeXml(opts.actionUrl)}">
+${recordingBlock}  <Connect action="${escapeXml(opts.actionUrl)}">
     <ConversationRelay
       url="${escapeXml(opts.wsUrl)}"
       welcomeGreeting="${escapeXml(opts.welcomeGreeting)}"

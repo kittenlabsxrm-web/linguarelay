@@ -149,3 +149,19 @@ test("getVoiceForLanguage uses Chirp3-HD voices and localized greetings avoid ra
   assert.match(zhGreeting, /狗狗洗澡美容预约/);
   assert.doesNotMatch(zhGreeting, /Dog Bath & Grooming Appointment/);
 });
+
+test("buildConversationRelayTwiml emits dual-channel Start Recording block when configured", () => {
+  const xml = buildConversationRelayTwiml({
+    wsUrl: "wss://example.workers.dev/ws/twilio/task_1",
+    actionUrl: "https://example.workers.dev/twilio/status?taskId=task_1",
+    recordingStatusCallbackUrl:
+      "https://example.workers.dev/twilio/recording?taskId=task_1&legId=leg_1",
+    welcomeGreeting: "Hi there!",
+    language: "en-US",
+  });
+  assert.match(xml, /<Start>/);
+  assert.match(xml, /<Recording channels="dual"/);
+  assert.match(xml, /recordingStatusCallback="https:\/\/example\.workers\.dev\/twilio\/recording\?taskId=task_1&amp;legId=leg_1"/);
+  assert.match(xml, /recordingStatusCallbackEvent="completed"/);
+  assert.ok(xml.indexOf("<Start>") < xml.indexOf("<Connect"), "Recording must start before Connect");
+});

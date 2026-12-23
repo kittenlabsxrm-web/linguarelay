@@ -48,6 +48,13 @@ interface TaskSessionRpc {
     originUrl: string;
   }): Promise<unknown>;
   handleTwilioStatusCallback(legId: string, callStatus: string): Promise<void>;
+  recordCallRecording(input: {
+    legId?: string;
+    callSid?: string;
+    recordingSid: string;
+    recordingUrl: string;
+    durationSec?: number | null;
+  }): Promise<unknown>;
   attachInboundPairedCall(welcomeGreeting: string, callSid?: string): Promise<unknown>;
   switchTargetLanguage(newLanguage: string): Promise<unknown>;
   requestRepeat(): Promise<unknown>;
@@ -143,12 +150,17 @@ export default {
         snap.task.title,
         "paired"
       );
-      await stub.attachInboundPairedCall(welcomeGreeting, params.CallSid);
+      const pairedSnap = (await stub.attachInboundPairedCall(welcomeGreeting, params.CallSid)) as {
+        task?: { activeCallLegId?: string | null };
+      };
+      const pairedLegId = pairedSnap?.task?.activeCallLegId || "paired";
+      const recordingStatusCallbackUrl = `${url.origin}/twilio/recording?taskId=${encodeURIComponent(taskId)}&legId=${encodeURIComponent(pairedLegId)}`;
       const twiml = buildConversationRelayTwiml({
         wsUrl,
         actionUrl,
         language: snap.task.targetLanguage,
         welcomeGreeting,
+        recordingStatusCallbackUrl,
         hints: buildDynamicHints({
           language: snap.task.targetLanguage,
           businessName: snap.task.businessName,
@@ -203,11 +215,13 @@ export default {
       const wsUrl = `${wsScheme}//${url.host}/ws/twilio/${encodeURIComponent(taskId)}`;
       const actionUrl = `${url.origin}/twilio/status?taskId=${encodeURIComponent(taskId)}&legId=${encodeURIComponent(legId)}`;
 
+      const recordingStatusCallbackUrl = `${url.origin}/twilio/recording?taskId=${encodeURIComponent(taskId)}&legId=${encodeURIComponent(legId)}`;
       const twiml = buildConversationRelayTwiml({
         wsUrl,
         actionUrl,
         language: lang,
         welcomeGreeting: buildLocalizedGreeting(lang, requester, title, "initial"),
+        recordingStatusCallbackUrl,
         hints: buildDynamicHints({
           language: lang,
           businessName: snap?.task.businessName,
@@ -247,6 +261,43 @@ export default {
       if (taskId && legId) {
         const status = params.CallStatus || "completed";
         await getTaskStub(env, taskId).handleTwilioStatusCallback(legId, status);
+      }
+      return new Response("OK", { status: 200 });
+    }
+
+    // Twilio dual-channel recording completion callback
+    if (path === "/twilio/recording" && request.method === "POST") {
+      const taskId = url.searchParams.get("taskId") ?? "";
+      const legId = url.searchParams.get("legId") ?? "";
+      const form = await request.formData();
+      const params: Record<string, string> = {};
+      for (const [k, v] of form.entries()) {
+        params[k] = String(v);
+      }
+
+      if (env.ENFORCE_TWILIO_SIGNATURE === "true" && env.TWILIO_AUTH_TOKEN) {
+        const ok = await verifyTwilioSignature(
+          env.TWILIO_AUTH_TOKEN,
+          request.headers.get("X-Twilio-Signature"),
+          request.url,
+          params
+        );
+        if (!ok) return new Response("Invalid signature", { status: 403 });
+      }
+
+      const recordingSid = params.RecordingSid ?? "";
+      const recordingUrl = params.RecordingUrl ?? "";
+      const parsedDuration = params.RecordingDuration
+        ? Number.parseInt(params.RecordingDuration, 10)
+        : NaN;
+      if (taskId && recordingSid) {
+        await getTaskStub(env, taskId).recordCallRecording({
+          legId: legId || undefined,
+          callSid: params.CallSid || undefined,
+          recordingSid,
+          recordingUrl,
+          durationSec: Number.isFinite(parsedDuration) ? parsedDuration : null,
+        });
       }
       return new Response("OK", { status: 200 });
     }

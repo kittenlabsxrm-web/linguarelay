@@ -88,6 +88,9 @@ export interface CallLeg {
   startedAt: string;
   endedAt: string | null;
   error: string | null;
+  recordingSid?: string | null;
+  recordingUrl?: string | null;
+  recordingDurationSec?: number | null;
 }
 
 export interface ShortNoticePolicy {
