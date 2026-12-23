@@ -1054,22 +1054,43 @@ export class TaskSessionDO extends DurableObject<Env> {
     }
   }
 
-  async handleTwilioStatusCallback(legId: string, callStatus: string): Promise<void> {
+  async handleTwilioStatusCallback(
+    legId: string,
+    callStatus: string,
+    errorDetail?: string
+  ): Promise<void> {
+    const task = this.readTask();
+    if (task && errorDetail) {
+      this.appendTranscript({
+        id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+        callLegId: legId || "system",
+        speaker: "system",
+        originalText: `Twilio error: ${errorDetail}`,
+        originalLanguage: "en-US",
+        translatedText: null,
+        translatedLanguage: null,
+        turnVersion: task.turnVersion,
+        timestamp: new Date().toISOString(),
+      });
+    }
     const normalized = callStatus.toLowerCase();
     if (normalized === "completed") {
-      await this.finishActiveCall("completed", "Completed via Twilio");
+      await this.finishActiveCall("completed", errorDetail ?? "Completed via Twilio");
     } else if (normalized === "no-answer") {
-      await this.finishActiveCall("no_answer", "No answer");
+      await this.finishActiveCall("no_answer", errorDetail ?? "No answer");
     } else if (normalized === "busy") {
-      await this.finishActiveCall("busy", "Line busy");
+      await this.finishActiveCall("busy", errorDetail ?? "Line busy");
     } else if (normalized === "failed" || normalized === "canceled") {
-      await this.finishActiveCall("failed", `Twilio status: ${normalized}`);
+      await this.finishActiveCall("failed", errorDetail ?? `Twilio status: ${normalized}`);
     } else {
       const legs = this.readCallLegs();
       const leg = legs.find((l) => l.id === legId);
       if (leg) {
         leg.status = normalized === "ringing" ? "ringing" : "in_progress";
+        if (errorDetail) leg.error = errorDetail;
         this.writeCallLeg(leg);
+      }
+      if (task || leg) {
         this.broadcastUi({ type: "snapshot", snapshot: this.buildSnapshot() });
       }
     }

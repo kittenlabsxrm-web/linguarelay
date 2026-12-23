@@ -224,59 +224,13 @@ export function getSttConfigForLanguage(
   ttsLanguage: string;
 } {
   const useNova3 = NOVA3_LANGUAGES.has(language);
-  if (useNova3) {
-    return {
-      transcriptionProvider: "deepgram",
-      speechModel: "nova-3-general",
-      transcriptionLanguage: codeSwitchMulti ? "multi" : language,
-      ttsLanguage: language,
-    };
-  }
   return {
-    transcriptionProvider: "google",
-    speechModel: "telephony",
-    transcriptionLanguage: language,
+    transcriptionProvider: "deepgram",
+    speechModel: useNova3 ? "nova-3-general" : "nova-2-general",
+    transcriptionLanguage: useNova3 && codeSwitchMulti ? "multi" : language,
     ttsLanguage: language,
   };
 }
-
-const LOCALIZED_PHONE_HINTS: Record<string, string[]> = {
-  "zh-CN": [
-    "方便", "不方便", "在忙", "一个小时", "半小时", "明天", "周四", "下午",
-    "美元", "全包", "大狗", "金毛", "取消", "免费取消", "预约", "确认", "再打", "回拨", "打错",
-  ],
-  "zh-TW": [
-    "方便", "不方便", "在忙", "一個小時", "半小時", "明天", "週四", "下午",
-    "美元", "全包", "大狗", "黃金獵犬", "取消", "免費取消", "預約", "確認", "再打", "回撥", "打錯",
-  ],
-  "ja-JP": [
-    "確認", "予約", "キャンセル", "無料", "大型犬", "木曜日", "午後", "今忙しい", "後で", "1時間後", "間違い電話",
-  ],
-  "ko-KR": [
-    "확인", "예약", "취소", "무료 취소", "대형견", "목요일", "오후", "바빠요", "나중에", "한 시간 후", "잘못 걸었어요",
-  ],
-  "es-US": [
-    "confirmar", "cita", "total", "recargo", "cancelación", "24 horas", "jueves", "no puedo ahora", "en una hora", "número equivocado",
-  ],
-  "fr-FR": [
-    "confirmer", "rendez-vous", "total", "supplément", "annulation", "24 heures", "jeudi", "pas maintenant", "dans une heure", "faux numéro",
-  ],
-  "de-DE": [
-    "bestätigen", "Termin", "Gesamtpreis", "Aufpreis", "Stornierung", "24 Stunden", "Donnerstag", "gerade schlecht", "in einer Stunde", "verwählt",
-  ],
-  "it-IT": [
-    "confermare", "appuntamento", "totale", "supplemento", "cancellazione", "24 ore", "giovedì", "non posso ora", "tra un'ora", "numero sbagliato",
-  ],
-  "pt-BR": [
-    "confirmar", "horário", "total", "adicional", "cancelamento", "24 horas", "quinta-feira", "agora não dá", "em uma hora", "número errado",
-  ],
-  "hi-IN": [
-    "कन्फर्म", "अपॉइंटमेंट", "कुल", "कैंसिलेशन", "24 घंटे", "गुरुवार", "अभी व्यस्त", "एक घंटे बाद", "गलत नंबर",
-  ],
-  "vi-VN": [
-    "xác nhận", "lịch hẹn", "tổng cộng", "phụ phí", "hủy", "24 giờ", "thứ năm", "đang bận", "một tiếng nữa", "nhầm số",
-  ],
-};
 
 export function buildDynamicHints(input: {
   language?: string;
@@ -287,15 +241,10 @@ export function buildDynamicHints(input: {
   slotLabels?: string[];
 }): string {
   const lang = input.language ?? "en-US";
-  if (lang !== "en-US" && LOCALIZED_PHONE_HINTS[lang]) {
-    const terms = new Set<string>(LOCALIZED_PHONE_HINTS[lang]);
-    if (typeof input.budgetCapUsd === "number") {
-      if (lang === "zh-CN" || lang === "zh-TW") terms.add(`${input.budgetCapUsd}美元`);
-      else if (lang === "ja-JP") terms.add(`${input.budgetCapUsd}ドル`);
-      else if (lang === "ko-KR") terms.add(`${input.budgetCapUsd}달러`);
-      else terms.add(`$${input.budgetCapUsd}`);
-    }
-    return Array.from(terms).filter(Boolean).join(", ").slice(0, 380);
+  // Omit hints on non-English calls so English preset words never poison STT
+  // and non-ASCII keyterms never fail Twilio/Deepgram validation.
+  if (lang !== "en-US") {
+    return "";
   }
 
   const terms = new Set<string>([

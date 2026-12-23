@@ -47,7 +47,7 @@ interface TaskSessionRpc {
     mode: "simulator" | "twilio";
     originUrl: string;
   }): Promise<unknown>;
-  handleTwilioStatusCallback(legId: string, callStatus: string): Promise<void>;
+  handleTwilioStatusCallback(legId: string, callStatus: string, errorDetail?: string): Promise<void>;
   recordCallRecording(input: {
     legId?: string;
     callSid?: string;
@@ -258,9 +258,25 @@ export default {
         if (!ok) return new Response("Invalid signature", { status: 403 });
       }
 
+      console.log(
+        "TWILIO_STATUS",
+        JSON.stringify({
+          taskId,
+          legId,
+          callStatus: params.CallStatus,
+          sessionStatus: params.SessionStatus,
+          errorCode: params.ErrorCode,
+          errorMessage: params.ErrorMessage,
+        })
+      );
+
       if (taskId && legId) {
         const status = params.CallStatus || "completed";
-        await getTaskStub(env, taskId).handleTwilioStatusCallback(legId, status);
+        const errorDetail =
+          params.ErrorCode || params.ErrorMessage
+            ? `Twilio ${params.ErrorCode ?? ""} ${params.ErrorMessage ?? ""}`.trim()
+            : undefined;
+        await getTaskStub(env, taskId).handleTwilioStatusCallback(legId, status, errorDetail);
       }
       return new Response("OK", { status: 200 });
     }
