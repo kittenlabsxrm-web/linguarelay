@@ -89,13 +89,19 @@ test("buildLocalizedGreeting produces native AI-disclosed greetings for all 12 l
   assert.match(buildLocalizedGreeting("en-US", "Yefan", "booking", "initial"), /AI assistant/i);
 });
 
-test("STT config routes Nova-3 vs Nova-2, builds dynamic hints, and localizes repeat requests", () => {
+test("STT config routes Nova-3 vs Google Telephony, builds localized dynamic hints, and localizes repeat requests", () => {
   const en = getSttConfigForLanguage("en-US", true);
+  assert.equal(en.transcriptionProvider, "deepgram");
   assert.equal(en.speechModel, "nova-3-general");
   assert.equal(en.transcriptionLanguage, "multi");
   const ja = getSttConfigForLanguage("ja-JP", true);
-  assert.equal(ja.speechModel, "nova-2-general");
+  assert.equal(ja.transcriptionProvider, "google");
+  assert.equal(ja.speechModel, "telephony");
   assert.equal(ja.transcriptionLanguage, "ja-JP");
+  const zh = getSttConfigForLanguage("zh-CN", true);
+  assert.equal(zh.transcriptionProvider, "google");
+  assert.equal(zh.speechModel, "telephony");
+  assert.equal(zh.transcriptionLanguage, "zh-CN");
 
   const hints = buildDynamicHints({
     businessName: "Paws & Suds",
@@ -105,6 +111,18 @@ test("STT config routes Nova-3 vs Nova-2, builds dynamic hints, and localizes re
   });
   assert.match(hints, /Paws & Suds/);
   assert.match(hints, /\$80/);
+
+  const zhHints = buildDynamicHints({
+    language: "zh-CN",
+    title: "Dog Bath & Grooming Appointment",
+    businessName: "Paws & Suds Grooming",
+    budgetCapUsd: 80,
+  });
+  assert.match(zhHints, /不方便/);
+  assert.match(zhHints, /一个小时/);
+  assert.match(zhHints, /80美元/);
+  assert.doesNotMatch(zhHints, /Bath|confirm/i);
+
   assert.match(buildRepeatRequestPhrase("zh-CN"), /再说一遍/);
   assert.match(buildRepeatRequestPhrase("ja-JP"), /もう一度/);
 });

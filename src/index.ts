@@ -150,6 +150,7 @@ export default {
         language: snap.task.targetLanguage,
         welcomeGreeting,
         hints: buildDynamicHints({
+          language: snap.task.targetLanguage,
           businessName: snap.task.businessName,
           requesterName: snap.task.requesterName,
           title: snap.task.title,
@@ -208,6 +209,7 @@ export default {
         language: lang,
         welcomeGreeting: buildLocalizedGreeting(lang, requester, title, "initial"),
         hints: buildDynamicHints({
+          language: lang,
           businessName: snap?.task.businessName,
           requesterName: requester,
           title,

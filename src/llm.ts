@@ -104,6 +104,9 @@ function buildAgentSystemPrompt(ctx: AgentReplyContext, unresolved: ChecklistSlo
     `- For live real-time info you cannot access (current weather, live news, sports scores), say candidly that you cannot check live info right now instead of making it up.`,
     `- NEVER invent private details about ${ctx.task.requesterName}, their pet, or the order that are not explicitly listed below (such as vaccination records, pet's name, home address, or medical history). If asked something not in your notes, say naturally that you don't have that detail on hand and will check with ${ctx.task.requesterName}.`,
     `- If they say you dialed the wrong number or they are not ${ctx.task.businessName}, apologize politely and ask to confirm whether you reached ${ctx.task.businessName} without pushing the booking.`,
+    `BUSY / CALL BACK LATER:`,
+    `- If the callee says they are busy or it is not a good time (for example "不方便", "在忙", "not a good time"), apologize briefly and ask WHEN would be a better time to call back. NEVER ask again whether they are free right now.`,
+    `- If the callee gives a callback time (for example "一个小时之后打给我", "call me in an hour", "明天再打"), warmly confirm that exact callback time and politely say goodbye.`,
     `TASK CONTEXT (only bring up when the caller is greeting you, ready to talk about the booking, or answering about the booking):`,
     `- Call purpose: ${ctx.purpose}.`,
     `- Items still needing confirmation: ${unresolved.map((s) => `${s.label} (${s.requirement})`).join("; ") || "NONE"}.`,
@@ -201,6 +204,57 @@ export async function streamAgentReply(
   let insideThink = false;
   let pending = "";
 
+  const processPending = (): void => {
+    while (pending.length > 0) {
+      if (!insideThink) {
+        const startIdx = pending.indexOf("<think>");
+        if (startIdx >= 0) {
+          const before = pending.slice(0, startIdx).replace(/\u2014/g, "-");
+          if (before && !shouldAbort()) {
+            rawFull += before;
+            onChunk(before);
+          }
+          pending = pending.slice(startIdx + 7);
+          insideThink = true;
+        } else {
+          if (pending.includes("<") && pending.length < 7) break;
+          const safe = pending.replace(/\u2014/g, "-");
+          if (!shouldAbort()) {
+            rawFull += safe;
+            onChunk(safe);
+          }
+          pending = "";
+        }
+      } else {
+        const endIdx = pending.indexOf("</think>");
+        if (endIdx >= 0) {
+          pending = pending.slice(endIdx + 8);
+          insideThink = false;
+        } else {
+          break;
+        }
+      }
+    }
+  };
+
+  const processSseLine = (line: string): void => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data:")) return;
+    const payload = trimmed.slice(5).trim();
+    if (payload === "[DONE]") return;
+    try {
+      const parsed = JSON.parse(payload) as {
+        choices?: Array<{ delta?: { content?: string } }>;
+      };
+      const piece = parsed.choices?.[0]?.delta?.content ?? "";
+      if (!piece) return;
+      pending += piece;
+      processPending();
+    } catch {
+      // Ignore malformed SSE event line
+    }
+  };
+
   try {
     while (true) {
       if (shouldAbort()) {
@@ -212,56 +266,19 @@ export async function streamAgentReply(
       sseBuffer += decoder.decode(value, { stream: true });
       const lines = sseBuffer.split("\n");
       sseBuffer = lines.pop() ?? "";
-
       for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) continue;
-        const payload = trimmed.slice(5).trim();
-        if (payload === "[DONE]") continue;
-        try {
-          const parsed = JSON.parse(payload) as {
-            choices?: Array<{ delta?: { content?: string } }>;
-          };
-          const piece = parsed.choices?.[0]?.delta?.content ?? "";
-          if (!piece) continue;
-          pending += piece;
-
-          // Suppress <think>...</think> spans in real time
-          while (pending.length > 0) {
-            if (!insideThink) {
-              const startIdx = pending.indexOf("<think>");
-              if (startIdx >= 0) {
-                const before = pending.slice(0, startIdx).replace(/\u2014/g, "-");
-                if (before && !shouldAbort()) {
-                  rawFull += before;
-                  onChunk(before);
-                }
-                pending = pending.slice(startIdx + 7);
-                insideThink = true;
-              } else {
-                // Keep small tail in case "<think>" splits across chunks
-                if (pending.includes("<") && pending.length < 7) break;
-                const safe = pending.replace(/\u2014/g, "-");
-                if (!shouldAbort()) {
-                  rawFull += safe;
-                  onChunk(safe);
-                }
-                pending = "";
-              }
-            } else {
-              const endIdx = pending.indexOf("</think>");
-              if (endIdx >= 0) {
-                pending = pending.slice(endIdx + 8);
-                insideThink = false;
-              } else {
-                break;
-              }
-            }
-          }
-        } catch {
-          // Ignore malformed SSE event line
-        }
+        processSseLine(line);
       }
+    }
+    sseBuffer += decoder.decode();
+    if (sseBuffer.trim() && !shouldAbort()) {
+      processSseLine(sseBuffer);
+    }
+    if (!insideThink && pending && !shouldAbort()) {
+      const safeTail = pending.replace(/\u2014/g, "-");
+      rawFull += safeTail;
+      onChunk(safeTail);
+      pending = "";
     }
   } catch {
     // Fall back if stream breaks before emitting any text
