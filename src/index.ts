@@ -2,6 +2,7 @@ import { generatePairingPin, LANGUAGE_OPTIONS, TASK_PRESETS } from "./checklist"
 import { TaskSessionDO } from "./session-do";
 import {
   buildConversationRelayTwiml,
+  buildDynamicHints,
   buildInboundPinGatherTwiml,
   buildLocalizedGreeting,
   verifyTwilioSignature,
@@ -48,6 +49,7 @@ interface TaskSessionRpc {
   }): Promise<unknown>;
   handleTwilioStatusCallback(legId: string, callStatus: string): Promise<void>;
   switchTargetLanguage(newLanguage: string): Promise<unknown>;
+  requestRepeat(): Promise<unknown>;
 }
 
 function getTaskStub(env: Env, taskId: string): TaskSessionRpc {
@@ -116,7 +118,14 @@ export default {
       const taskId = `pin-${digits}`;
       const stub = getTaskStub(env, taskId);
       const snap = (await stub.getSnapshot()) as {
-        task: { targetLanguage: string; requesterName: string; title: string };
+        task: {
+          targetLanguage: string;
+          requesterName: string;
+          title: string;
+          businessName: string;
+          budgetCapUsd: number | null;
+        };
+        slots: Array<{ label: string }>;
       } | null;
       if (!snap) {
         return new Response(
@@ -137,7 +146,13 @@ export default {
           snap.task.title,
           "paired"
         ),
-        hints: "appointment, confirm, surcharge, total, cancellation, Thursday, Friday, Saturday, press 1, 予約, 確定, 合計, cita, confirmar, 확정, 예약",
+        hints: buildDynamicHints({
+          businessName: snap.task.businessName,
+          requesterName: snap.task.requesterName,
+          title: snap.task.title,
+          budgetCapUsd: snap.task.budgetCapUsd,
+          slotLabels: snap.slots.map((s) => s.label),
+        }),
         customParameters: { taskId, paired: "true" },
       });
       return new Response(twiml, { headers: { "Content-Type": "text/xml; charset=utf-8" } });
@@ -167,7 +182,14 @@ export default {
 
       const stub = getTaskStub(env, taskId);
       const snap = (await stub.getSnapshot()) as {
-        task: { targetLanguage: string; requesterName: string; title: string };
+        task: {
+          targetLanguage: string;
+          requesterName: string;
+          title: string;
+          businessName: string;
+          budgetCapUsd: number | null;
+        };
+        slots: Array<{ label: string }>;
       } | null;
       const lang = snap?.task.targetLanguage ?? "en-US";
       const requester = snap?.task.requesterName ?? "our user";
@@ -182,7 +204,13 @@ export default {
         actionUrl,
         language: lang,
         welcomeGreeting: buildLocalizedGreeting(lang, requester, title, "initial"),
-        hints: "appointment, confirm, surcharge, total, cancellation, Thursday, Friday, Saturday, 予約, 確定, 合計, cita, confirmar, 확정, 예약",
+        hints: buildDynamicHints({
+          businessName: snap?.task.businessName,
+          requesterName: requester,
+          title,
+          budgetCapUsd: snap?.task.budgetCapUsd,
+          slotLabels: snap?.slots.map((s) => s.label),
+        }),
         customParameters: { taskId, legId },
       });
 
@@ -363,6 +391,10 @@ export default {
           }
           const snapshot = await stub.processCalleeUtterance(body.text.trim(), "simulator");
           return json(snapshot);
+        }
+
+        if (action === "repeat" && request.method === "POST") {
+          return json(await stub.requestRepeat());
         }
 
         if (action === "language" && request.method === "POST") {

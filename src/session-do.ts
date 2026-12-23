@@ -22,6 +22,7 @@ import {
 } from "./llm";
 import {
   buildLocalizedGreeting,
+  buildRepeatRequestPhrase,
   getVoiceForLanguage,
   isOutboundAllowed,
   placeTwilioOutboundCall,
@@ -626,6 +627,18 @@ export class TaskSessionDO extends DurableObject<Env> {
         turnVersion: turnStarted,
         timestamp: now,
       });
+      // Kick off non-blocking translation so the user still sees what the IVR said
+      if (task.targetLanguage !== task.nativeLanguage) {
+        this.ctx.waitUntil(
+          translateForConsole(this.env, calleeText, task.targetLanguage, task.nativeLanguage).then(
+            (translated) => this.updateTranscriptTranslation(calleeEntryId, translated, task.nativeLanguage)
+          )
+        );
+      }
+      // Do not talk over an automated phone menu after pressing the key
+      const snap = this.buildSnapshot();
+      this.broadcastUi({ type: "snapshot", snapshot: snap });
+      return snap;
     }
 
     // Hybrid evidence reconciliation (fast LLM extraction + strict deterministic anti-hedge/conflict rules)
@@ -826,6 +839,40 @@ export class TaskSessionDO extends DurableObject<Env> {
       timestamp: now,
     });
 
+    const snap = this.buildSnapshot();
+    this.broadcastUi({ type: "snapshot", snapshot: snap });
+    return snap;
+  }
+
+  async requestRepeat(): Promise<TaskSnapshot> {
+    const task = this.readTask();
+    if (!task) throw new Error("Task not initialized");
+    const phrase = buildRepeatRequestPhrase(task.targetLanguage);
+    const now = new Date().toISOString();
+    task.turnVersion = advanceTurnVersion(task.turnVersion);
+    task.updatedAt = now;
+    this.writeTask(task);
+
+    this.sendToTwilio({ type: "text", token: phrase, last: true });
+    const entryId = `tr_${crypto.randomUUID().slice(0, 8)}`;
+    this.appendTranscript({
+      id: entryId,
+      callLegId: task.activeCallLegId ?? "call_default",
+      speaker: "agent",
+      originalText: phrase,
+      originalLanguage: task.targetLanguage,
+      translatedText: null,
+      translatedLanguage: null,
+      turnVersion: task.turnVersion,
+      timestamp: now,
+    });
+    if (task.targetLanguage !== task.nativeLanguage) {
+      this.ctx.waitUntil(
+        translateForConsole(this.env, phrase, task.targetLanguage, task.nativeLanguage).then(
+          (translated) => this.updateTranscriptTranslation(entryId, translated, task.nativeLanguage)
+        )
+      );
+    }
     const snap = this.buildSnapshot();
     this.broadcastUi({ type: "snapshot", snapshot: snap });
     return snap;

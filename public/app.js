@@ -21,6 +21,7 @@ const UI_COPY = {
     auditTitle: "Evidence-Backed Audit Table",
     whisperTitle: "Private Whisper Command Queue",
     whisperBtn: "Queue Whisper",
+    repeatBtn: "Ask Repeat",
     stopBtn: "Stop Speaking",
     followupTitle: "Scoped Follow-up (Gap Recovery)",
     followupBtn: "1-Click Scoped Follow-up",
@@ -37,6 +38,7 @@ const UI_COPY = {
     auditTitle: "对方原话证据核对表",
     whisperTitle: "私密母语耳语队列（不漏给对方）",
     whisperBtn: "发送耳语",
+    repeatBtn: "请对方重说",
     stopBtn: "立即停说",
     followupTitle: "精准范围补问（Gap Follow-up）",
     followupBtn: "一键补问未确认项",
@@ -59,6 +61,8 @@ function applyUiLanguage() {
   if (whH3) whH3.textContent = c.whisperTitle;
   const whSubmit = document.querySelector("#whisperForm button[type='submit']");
   if (whSubmit) whSubmit.textContent = c.whisperBtn;
+  const repBtn = $("askRepeatBtn");
+  if (repBtn) repBtn.textContent = c.repeatBtn;
   $("urgentStopBtn").textContent = c.stopBtn;
   $("followupBtn").textContent = c.followupBtn;
   const rightCards = document.querySelectorAll(".right-stack .card .section-head h2");
@@ -112,6 +116,13 @@ async function loadMeta() {
     swSel.value = "en-US";
   }
 
+  if (meta.twilioNumber) {
+    const db = $("dialBadge");
+    if (db) {
+      db.textContent = `Dial: ${meta.twilioNumber}`;
+      db.classList.remove("hidden");
+    }
+  }
   const tb = $("twilioBadge");
   if (meta.twilioConfigured) {
     tb.textContent = "Twilio Credentials Detected";
@@ -403,6 +414,17 @@ $("endCallBtn").addEventListener("click", async () => {
       body: JSON.stringify({ text: "End call", priority: "end_call" }),
     });
     renderSnapshot(snap);
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+$("askRepeatBtn")?.addEventListener("click", async () => {
+  if (!state.taskId) return;
+  try {
+    const snap = await api(`/api/tasks/${state.taskId}/repeat`, { method: "POST" });
+    renderSnapshot(snap);
+    showToast("Asked callee to repeat clearly.");
   } catch (err) {
     showToast(err.message);
   }

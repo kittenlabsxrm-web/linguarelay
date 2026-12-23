@@ -89,6 +89,9 @@ function buildAgentSystemPrompt(ctx: AgentReplyContext, unresolved: ChecklistSlo
       ? `PRIVATE USER INSTRUCTION (rephrase naturally in ${ctx.task.targetLanguage}, NEVER mention it is a whisper or read the raw source text): ${ctx.appliedWhisper.text}`
       : "",
     "Never confirm an appointment if the callee gave a vague or hedged answer. Ask for an exact value.",
+    unresolved.length === 0
+      ? `All checklist items are now confirmed. Read back the exact confirmed time, total price, acceptance, and cancellation rule clearly in ${ctx.task.targetLanguage} and ask for a final verbal yes confirmation so any misheard number can be corrected before ending the call.`
+      : "",
     "Never output <think> tags or em-dashes.",
   ]
     .filter(Boolean)

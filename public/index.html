@@ -17,6 +17,7 @@
     </div>
     <div class="header-status">
       <button id="uiLangToggleBtn" class="btn btn-secondary btn-sm">中文 / EN</button>
+      <span id="dialBadge" class="pill pill-emerald hidden">Dial: --</span>
       <span id="pinBadge" class="pill pill-emerald hidden">PIN: ----</span>
       <span id="llmBadge" class="pill pill-muted">LLM: Checking...</span>
       <span id="modeBadge" class="pill pill-muted">Simulator Ready</span>
@@ -136,6 +137,7 @@
           <form id="whisperForm" class="whisper-form">
             <input id="whisperInput" type="text" placeholder="Type private whisper instruction..." />
             <button class="btn btn-primary btn-sm" type="submit">Queue Whisper</button>
+            <button id="askRepeatBtn" class="btn btn-secondary btn-sm" type="button">Ask Repeat</button>
             <button id="urgentStopBtn" class="btn btn-warn btn-sm" type="button">Stop Speaking</button>
           </form>
           <div id="whisperList" class="whisper-list"></div>

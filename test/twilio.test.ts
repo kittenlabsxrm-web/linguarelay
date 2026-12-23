@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildConversationRelayTwiml,
+  buildDynamicHints,
   buildInboundPinGatherTwiml,
   buildLocalizedGreeting,
+  buildRepeatRequestPhrase,
+  getSttConfigForLanguage,
   isOutboundAllowed,
   isValidE164,
   verifyTwilioSignature,
@@ -79,4 +82,24 @@ test("buildLocalizedGreeting produces native AI-disclosed greetings for all 12 l
   assert.match(buildLocalizedGreeting("hi-IN", "Yefan", "बुकिंग", "initial"), /AI सहायक/);
   assert.match(buildLocalizedGreeting("vi-VN", "Yefan", "lịch hẹn", "initial"), /trợ lý AI/i);
   assert.match(buildLocalizedGreeting("en-US", "Yefan", "booking", "initial"), /AI assistant/i);
+});
+
+test("STT config routes Nova-3 vs Nova-2, builds dynamic hints, and localizes repeat requests", () => {
+  const en = getSttConfigForLanguage("en-US", true);
+  assert.equal(en.speechModel, "nova-3-general");
+  assert.equal(en.transcriptionLanguage, "multi");
+  const ja = getSttConfigForLanguage("ja-JP", true);
+  assert.equal(ja.speechModel, "nova-2-general");
+  assert.equal(ja.transcriptionLanguage, "ja-JP");
+
+  const hints = buildDynamicHints({
+    businessName: "Paws & Suds",
+    requesterName: "Yefan",
+    budgetCapUsd: 80,
+    slotLabels: ["Large Dog Accepted"],
+  });
+  assert.match(hints, /Paws & Suds/);
+  assert.match(hints, /\$80/);
+  assert.match(buildRepeatRequestPhrase("zh-CN"), /再说一遍/);
+  assert.match(buildRepeatRequestPhrase("ja-JP"), /もう一度/);
 });

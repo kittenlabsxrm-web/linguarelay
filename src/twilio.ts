@@ -155,17 +155,106 @@ export function buildLocalizedGreeting(
   }
 }
 
+export const NOVA3_LANGUAGES = new Set([
+  "en-US",
+  "es-US",
+  "fr-FR",
+  "de-DE",
+  "it-IT",
+  "pt-BR",
+  "hi-IN",
+]);
+
+export function getSttConfigForLanguage(
+  language: string,
+  codeSwitchMulti = false
+): {
+  transcriptionProvider: string;
+  speechModel: string;
+  transcriptionLanguage: string;
+  ttsLanguage: string;
+} {
+  const useNova3 = NOVA3_LANGUAGES.has(language);
+  return {
+    transcriptionProvider: "deepgram",
+    speechModel: useNova3 ? "nova-3-general" : "nova-2-general",
+    transcriptionLanguage: useNova3 && codeSwitchMulti ? "multi" : language,
+    ttsLanguage: language,
+  };
+}
+
+export function buildDynamicHints(input: {
+  businessName?: string;
+  requesterName?: string;
+  title?: string;
+  budgetCapUsd?: number | null;
+  slotLabels?: string[];
+}): string {
+  const terms = new Set<string>([
+    "confirm",
+    "appointment",
+    "total",
+    "surcharge",
+    "cancellation",
+    "24 hours",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "press 1",
+    "press 2",
+  ]);
+  if (input.businessName) terms.add(input.businessName.trim());
+  if (input.requesterName) terms.add(input.requesterName.trim());
+  if (input.title) terms.add(input.title.trim());
+  if (typeof input.budgetCapUsd === "number") terms.add(`$${input.budgetCapUsd}`);
+  for (const label of input.slotLabels ?? []) {
+    if (label.trim()) terms.add(label.trim());
+  }
+  return Array.from(terms).filter(Boolean).join(", ").slice(0, 380);
+}
+
+export function buildRepeatRequestPhrase(language: string): string {
+  switch (language) {
+    case "zh-CN":
+      return "抱歉，刚才电话信号有点不清楚，您能把最后那个细节慢慢再说一遍吗？";
+    case "zh-TW":
+      return "抱歉，剛才電話訊號有點不清楚，您能把最後那個細節慢慢再說一遍嗎？";
+    case "ja-JP":
+      return "すみません、少し聞き取りづらかったので、今の内容をもう一度ゆっくり教えていただけますか。";
+    case "ko-KR":
+      return "죄송합니다. 방금 통화 소리가 조금 흐렸습니다. 마지막 내용을 천천히 한 번만 다시 말씀해 주시겠어요?";
+    case "es-US":
+      return "Disculpe, se cortó un poco la línea. ¿Podría repetir ese último detalle despacio, por favor?";
+    case "fr-FR":
+      return "Désolé, la ligne a un peu coupé. Pourriez-vous répéter ce dernier détail lentement ?";
+    case "de-DE":
+      return "Entschuldigung, die Leitung war kurz undeutlich. Könnten Sie das letzte Detail bitte langsam wiederholen?";
+    case "it-IT":
+      return "Mi scusi, la linea si è sentita male. Potrebbe ripetere lentamente quest'ultimo dettaglio?";
+    case "pt-BR":
+      return "Desculpe, a ligação falhou um pouco. Poderia repetir esse último detalhe devagar?";
+    case "hi-IN":
+      return "माफ़ कीजिए, आवाज़ साफ़ नहीं आई। क्या आप आखिरी जानकारी धीरे से दोहरा सकते हैं?";
+    case "vi-VN":
+      return "Xin lỗi, đường dây hơi rè. Bạn có thể nhắc lại chậm hơn thông tin vừa rồi không?";
+    default:
+      return "Sorry, the phone line broke up for a moment. Could you repeat that last detail slowly so I record it accurately?";
+  }
+}
+
 export interface ConversationRelayTwimlOptions {
   wsUrl: string;
   actionUrl: string;
   welcomeGreeting: string;
   language: string;
   hints?: string;
+  codeSwitchMulti?: boolean;
   customParameters?: Record<string, string>;
 }
 
 export function buildConversationRelayTwiml(opts: ConversationRelayTwimlOptions): string {
   const { ttsProvider, voice } = getVoiceForLanguage(opts.language);
+  const stt = getSttConfigForLanguage(opts.language, opts.codeSwitchMulti);
   const params = Object.entries(opts.customParameters ?? {})
     .map(
       ([k, v]) =>
@@ -183,8 +272,10 @@ export function buildConversationRelayTwiml(opts: ConversationRelayTwimlOptions)
       welcomeGreeting="${escapeXml(opts.welcomeGreeting)}"
       ttsProvider="${escapeXml(ttsProvider)}"
       voice="${escapeXml(voice)}"
-      transcriptionProvider="deepgram"
-      speechModel="nova-2-general"
+      ttsLanguage="${escapeXml(stt.ttsLanguage)}"
+      transcriptionProvider="${escapeXml(stt.transcriptionProvider)}"
+      speechModel="${escapeXml(stt.speechModel)}"
+      transcriptionLanguage="${escapeXml(stt.transcriptionLanguage)}"
       language="${escapeXml(opts.language)}"${hintsAttr}
       interruptible="any"
       preemptible="true"
