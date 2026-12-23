@@ -3,6 +3,7 @@ import { TaskSessionDO } from "./session-do";
 import {
   buildConversationRelayTwiml,
   buildInboundPinGatherTwiml,
+  buildLocalizedGreeting,
   verifyTwilioSignature,
 } from "./twilio";
 import type { ChecklistSlot, Env, WhisperPriority } from "./types";
@@ -46,6 +47,7 @@ interface TaskSessionRpc {
     originUrl: string;
   }): Promise<unknown>;
   handleTwilioStatusCallback(legId: string, callStatus: string): Promise<void>;
+  switchTargetLanguage(newLanguage: string): Promise<unknown>;
 }
 
 function getTaskStub(env: Env, taskId: string): TaskSessionRpc {
@@ -129,8 +131,13 @@ export default {
         wsUrl,
         actionUrl,
         language: snap.task.targetLanguage,
-        welcomeGreeting: `Paired with ${snap.task.title}. Hello, this is LinguaRelay, an AI assistant calling on behalf of ${snap.task.requesterName}. You can play the role of the business now.`,
-        hints: "appointment, confirm, surcharge, total, cancellation, Thursday, Friday, Saturday, press 1",
+        welcomeGreeting: buildLocalizedGreeting(
+          snap.task.targetLanguage,
+          snap.task.requesterName,
+          snap.task.title,
+          "paired"
+        ),
+        hints: "appointment, confirm, surcharge, total, cancellation, Thursday, Friday, Saturday, press 1, 予約, 確定, 合計, cita, confirmar, 확정, 예약",
         customParameters: { taskId, paired: "true" },
       });
       return new Response(twiml, { headers: { "Content-Type": "text/xml; charset=utf-8" } });
@@ -174,8 +181,8 @@ export default {
         wsUrl,
         actionUrl,
         language: lang,
-        welcomeGreeting: `Hello, this is LinguaRelay, an AI assistant calling on behalf of ${requester} regarding ${title}. This call may be transcribed to share a written summary.`,
-        hints: "appointment, confirm, surcharge, total, cancellation, Thursday, Friday, Saturday",
+        welcomeGreeting: buildLocalizedGreeting(lang, requester, title, "initial"),
+        hints: "appointment, confirm, surcharge, total, cancellation, Thursday, Friday, Saturday, 予約, 確定, 合計, cita, confirmar, 확정, 예약",
         customParameters: { taskId, legId },
       });
 
@@ -356,6 +363,12 @@ export default {
           }
           const snapshot = await stub.processCalleeUtterance(body.text.trim(), "simulator");
           return json(snapshot);
+        }
+
+        if (action === "language" && request.method === "POST") {
+          const body = (await request.json()) as { targetLanguage?: string };
+          if (!body.targetLanguage) return json({ error: "targetLanguage required" }, 400);
+          return json(await stub.switchTargetLanguage(body.targetLanguage));
         }
 
         if (action === "simulate-hangup" && request.method === "POST") {

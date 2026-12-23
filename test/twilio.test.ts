@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   buildConversationRelayTwiml,
   buildInboundPinGatherTwiml,
+  buildLocalizedGreeting,
   isOutboundAllowed,
   isValidE164,
   verifyTwilioSignature,
@@ -63,4 +64,12 @@ test("buildInboundPinGatherTwiml gathers 4-digit pairing code and OPEN_DEMO_MODE
   const openEnv = { OPEN_DEMO_MODE: "true" } as Env;
   assert.equal(isOutboundAllowed("+14155550123", openEnv).ok, true);
   assert.equal(isOutboundAllowed("+442071234567", openEnv).ok, false);
+});
+
+test("buildLocalizedGreeting produces native AI-disclosed greetings for all 5 languages", () => {
+  assert.match(buildLocalizedGreeting("ja-JP", "Yefan", "予約", "initial"), /AIアシスタント/);
+  assert.match(buildLocalizedGreeting("zh-CN", "Yefan", "预约", "initial"), /AI助手/);
+  assert.match(buildLocalizedGreeting("es-US", "Yefan", "cita", "initial"), /asistente de IA/i);
+  assert.match(buildLocalizedGreeting("ko-KR", "Yefan", "예약", "initial"), /AI 비서/);
+  assert.match(buildLocalizedGreeting("en-US", "Yefan", "booking", "initial"), /AI assistant/i);
 });

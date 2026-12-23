@@ -177,11 +177,17 @@ export function createCustomSlot(
 const HEDGE_PATTERNS = [
   /\b(maybe|probably|possibly|might|should be fine|should work|around|roughly|approximately|i think|not sure|depends|check later|tentative|base price|starting at|before tax|plus fee|surcharge depends|cannot guarantee)\b/i,
   /(可能|大概|差不多|应该可以|不确定|看情况|基础价|起步价|另外算|还没定)/,
+  /(たぶん|おそらく|くらい|基本料金|別料金|未定|確認が必要|毛質によ|別途|分かりません)/,
+  /\b(tal vez|quiz[aá]s|probablemente|aproximadamente|precio base|depende|m[aá]s cargo|no estoy seguro|por confirmar)\b/i,
+  /(아마|대략|기본 요금|추가 요금|달라질 수|미정|확인이 필요|확실하지)/,
 ];
 
 const CONFIRM_PATTERNS = [
   /\b(confirm|confirmed|booked|reserved|yes,? we (do|can|accept|have)|total is|all-in|includes|including|exact|we accept large dogs|no fee|free cancellation|24 hours?|48 hours?|12 hours?)\b/i,
   /(确认|已预约|没问题|可以|包含|总价|总共|免费取消|小时前)/,
+  /(確定|承りました|大丈夫|可能|合計|税込|無料|キャンセル無料|時間前)/,
+  /\b(confirmado|confirmamos|reservado|aceptamos|total es|incluye|cancelaci[oó]n gratis|sin cargo|24 horas)\b/i,
+  /(확정|예약|가능합니다|총액|포함|무료 취소|24시간)/,
 ];
 
 const NEGATIVE_PATTERNS = [
@@ -690,6 +696,7 @@ export function buildDynamicQuickWhispers(
   const isChinese = task.nativeLanguage.toLowerCase().startsWith("zh");
   const isJapanese = task.nativeLanguage.toLowerCase().startsWith("ja");
   const isSpanish = task.nativeLanguage.toLowerCase().startsWith("es");
+  const isKorean = task.nativeLanguage.toLowerCase().startsWith("ko");
   const lower = (lastCalleeText || "").toLowerCase();
 
   const unresolved = slots.filter((s) => s.status !== "confirmed");
@@ -742,6 +749,12 @@ export function buildDynamicQuickWhispers(
       return unresolved.slice(0, 3).map((s) => ({
         label: `Confirmar: ${s.label.slice(0, 14)}`,
         text: `Por favor confirma exactamente ${s.label}: ${s.requirement}`,
+      }));
+    }
+    if (isKorean) {
+      return unresolved.slice(0, 3).map((s) => ({
+        label: `확인: ${s.label.slice(0, 12)}`,
+        text: `${s.label} 항목을 정확히 확인해 주세요: ${s.requirement}`,
       }));
     }
     return unresolved.slice(0, 3).map((s) => ({

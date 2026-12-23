@@ -24,6 +24,60 @@ export function getVoiceForLanguage(language: string): { ttsProvider: string; vo
   }
 }
 
+export function buildLocalizedGreeting(
+  language: string,
+  requesterName: string,
+  title: string,
+  purpose: "initial" | "followup" | "short_notice" | "paired" = "initial"
+): string {
+  switch (language) {
+    case "ja-JP":
+      if (purpose === "followup") {
+        return `お電話ありがとうございます。${requesterName}様の代理でAIアシスタントのLinguaRelayが折り返しお電話しております。先ほど未確認だった点のみ確認させてください。`;
+      }
+      if (purpose === "short_notice") {
+        return `こんにちは。${requesterName}様の代理でAIアシスタントがお電話しております。本日のご予約に変更がないか最終確認させてください。`;
+      }
+      return `こんにちは。${requesterName}様の代理でお電話しております、AIアシスタントのLinguaRelayです。${title}の確認でお時間よろしいでしょうか。記録のため内容を文字起こしします。`;
+
+    case "zh-CN":
+      if (purpose === "followup") {
+        return `您好，我是代${requesterName}回拨的AI助手LinguaRelay，只补充确认刚才尚未落实的几项细节，不会更改已确认的内容。`;
+      }
+      if (purpose === "short_notice") {
+        return `您好，我是代${requesterName}致电的AI助手，想确认原定预约是否仍然有效。`;
+      }
+      return `您好，我是AI助手LinguaRelay，受${requesterName}委托致电确认${title}。本次通话将转写用于书面核对，请问现在方便吗？`;
+
+    case "es-US":
+      if (purpose === "followup") {
+        return `Hola, soy LinguaRelay, un asistente de IA llamando nuevamente de parte de ${requesterName}. Solo necesito confirmar los detalles pendientes sin cambiar lo ya acordado.`;
+      }
+      if (purpose === "short_notice") {
+        return `Hola, soy el asistente de IA de ${requesterName}. Llamo brevemente para reconfirmar si nuestra cita sigue en pie.`;
+      }
+      return `Hola, soy LinguaRelay, un asistente de IA que llama en nombre de ${requesterName} respecto a ${title}. Esta llamada se transcribe para entregar un resumen escrito.`;
+
+    case "ko-KR":
+      if (purpose === "followup") {
+        return `안녕하세요. ${requesterName}님을 대신해 다시 전화드린 AI 비서 LinguaRelay입니다. 앞서 확인되지 않은 항목만 간단히 확인하겠습니다.`;
+      }
+      if (purpose === "short_notice") {
+        return `안녕하세요. ${requesterName}님의 AI 비서입니다. 예약 일정에 변동이 없는지 최종 확인차 연락드렸습니다.`;
+      }
+      return `안녕하세요. ${requesterName}님을 대신해 전화드린 AI 비서 LinguaRelay입니다. ${title} 확인을 위해 연락드렸으며, 요약 전달을 위해 통화 내용이 문자 기록됩니다.`;
+
+    default:
+      if (purpose === "followup") {
+        return `Hi, this is LinguaRelay, an AI assistant calling back briefly for ${requesterName} to confirm only the remaining unresolved details without changing the rest of the booking.`;
+      }
+      if (purpose === "short_notice") {
+        return `Hello, this is the AI assistant calling for ${requesterName} for a quick short-notice confirmation. Are we still confirmed as scheduled?`;
+      }
+      return `Hello, this is LinguaRelay, an AI assistant calling on behalf of ${requesterName} regarding ${title}. This call may be transcribed to share a written summary.`;
+  }
+}
+
 export interface ConversationRelayTwimlOptions {
   wsUrl: string;
   actionUrl: string;

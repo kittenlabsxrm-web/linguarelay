@@ -19,7 +19,12 @@ import {
   streamAgentReply,
   translateForConsole,
 } from "./llm";
-import { isOutboundAllowed, placeTwilioOutboundCall } from "./twilio";
+import {
+  buildLocalizedGreeting,
+  getVoiceForLanguage,
+  isOutboundAllowed,
+  placeTwilioOutboundCall,
+} from "./twilio";
 import type {
   CallLeg,
   CallPurpose,
@@ -477,10 +482,10 @@ export class TaskSessionDO extends DurableObject<Env> {
 
     const openingLine =
       opts.purpose === "followup"
-        ? followupBrief.openingLine
-        : opts.purpose === "short_notice"
-          ? `Hello, this is the AI assistant calling for ${task.requesterName} for a quick short-notice confirmation. Are we still confirmed as scheduled?`
-          : `Hello, this is LinguaRelay, an AI assistant calling on behalf of ${task.requesterName} to confirm a ${task.title}. Is now a good time for a quick confirmation?`;
+        ? followupBrief.openingLine && task.targetLanguage === "en-US"
+          ? followupBrief.openingLine
+          : buildLocalizedGreeting(task.targetLanguage, task.requesterName, task.title, "followup")
+        : buildLocalizedGreeting(task.targetLanguage, task.requesterName, task.title, opts.purpose);
 
     const brief =
       opts.purpose === "followup"
@@ -781,6 +786,39 @@ export class TaskSessionDO extends DurableObject<Env> {
         status === "completed"
           ? `Call ended (${reason ?? "completed"}). Audit: ${summary.confirmed}/${summary.total} confirmed.`
           : `Call did not reach a live confirmation (${status}). Unresolved items remain open.`,
+      originalLanguage: "en-US",
+      translatedText: null,
+      translatedLanguage: null,
+      turnVersion: task.turnVersion,
+      timestamp: now,
+    });
+
+    const snap = this.buildSnapshot();
+    this.broadcastUi({ type: "snapshot", snapshot: snap });
+    return snap;
+  }
+
+  async switchTargetLanguage(newLanguage: string): Promise<TaskSnapshot> {
+    const task = this.readTask();
+    if (!task) throw new Error("Task not initialized");
+    const allowed = new Set(["en-US", "zh-CN", "ja-JP", "es-US", "ko-KR"]);
+    if (!allowed.has(newLanguage)) {
+      throw new Error(`Unsupported targetLanguage: ${newLanguage}`);
+    }
+    const now = new Date().toISOString();
+    const prev = task.targetLanguage;
+    task.targetLanguage = newLanguage;
+    task.updatedAt = now;
+    this.writeTask(task);
+
+    const { voice } = getVoiceForLanguage(newLanguage);
+    this.sendToTwilio({ type: "config", language: newLanguage, voice });
+
+    this.appendTranscript({
+      id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+      callLegId: task.activeCallLegId ?? "system",
+      speaker: "system",
+      originalText: `Mid-call language switched: ${prev} -> ${newLanguage} (voice: ${voice}).`,
       originalLanguage: "en-US",
       translatedText: null,
       translatedLanguage: null,

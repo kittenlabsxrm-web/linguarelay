@@ -92,6 +92,13 @@
             <p id="taskMetaLine" class="meta-line"></p>
           </div>
           <div class="call-controls">
+            <select id="switchLangSelect" class="lang-switch" title="Switch Call Language Live">
+              <option value="en-US">Call: EN</option>
+              <option value="zh-CN">Call: 中文</option>
+              <option value="ja-JP">Call: 日本語</option>
+              <option value="es-US">Call: ES</option>
+              <option value="ko-KR">Call: 한국어</option>
+            </select>
             <button id="startInitialCallBtn" class="btn btn-primary btn-sm">Start Call</button>
             <button id="endCallBtn" class="btn btn-danger btn-sm" disabled>End Call</button>
           </div>
@@ -104,6 +111,8 @@
           <div class="sim-label">Interactive Callee Simulator (test edge cases without burning Twilio minutes):</div>
           <div class="chip-row">
             <button class="chip" data-sim="Welcome to Paws and Suds. Press 1 for billing, press 2 for appointments.">IVR Menu (Auto-DTMF)</button>
+            <button class="chip" data-sim="木曜日の午後3時で確定です。大型犬も大丈夫です。合計は75ドルです。24時間前までキャンセル無料です。">日本語確定 (JA)</button>
+            <button class="chip" data-sim="Confirmamos el jueves a las 3:00 PM, aceptamos perros grandes, total $75 todo incluido.">Español (ES)</button>
             <button class="chip" data-sim="Sure, we can confirm Thursday at 3:00 PM for your dog.">Confirm Thu 3pm</button>
             <button class="chip" data-sim="Yes, we accept large dogs including 65 lb Golden Retrievers.">Accept Large Dog</button>
             <button class="chip" data-sim="Our base price is $60, though the large dog surcharge depends on coat.">Base Price Only (Ambiguous)</button>

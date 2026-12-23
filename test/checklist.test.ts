@@ -266,3 +266,50 @@ test("stripThinkTags removes hidden reasoning blocks and em-dashes", () => {
     "Sure, Thursday works-3 PM."
   );
 });
+
+test("multilingual hedge patterns catch Japanese, Spanish, and Korean uncertainty", () => {
+  const slots = createPresetSlots("pet-grooming", NOW);
+  const jaHedged = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "基本料金は60ドルですが、大型犬の追加料金は毛質によります。",
+    "leg_ja",
+    NOW
+  );
+  assert.equal(jaHedged.find((s) => s.key === "total_price")?.status, "unasked");
+  // Direct applyEvidenceToSlot check for hedged JA/ES/KO wording
+  const base = slots[2];
+  assert.equal(
+    applyEvidenceToSlot(base, {
+      slotKey: base.key,
+      speaker: "callee",
+      quote: "基本料金は60ドルですが、大型犬の追加料金は毛質によります。",
+      extractedValue: "Base $60",
+      timestamp: NOW,
+      callLegId: "leg_ja",
+    }).status,
+    "ambiguous"
+  );
+  assert.equal(
+    applyEvidenceToSlot(base, {
+      slotKey: base.key,
+      speaker: "callee",
+      quote: "El precio base es $60 pero depende del perro.",
+      extractedValue: "Base $60",
+      timestamp: NOW,
+      callLegId: "leg_es",
+    }).status,
+    "ambiguous"
+  );
+  assert.equal(
+    applyEvidenceToSlot(base, {
+      slotKey: base.key,
+      speaker: "callee",
+      quote: "기본 요금은 60달러이고 추가 요금이 달라질 수 있습니다.",
+      extractedValue: "Base $60",
+      timestamp: NOW,
+      callLegId: "leg_ko",
+    }).status,
+    "ambiguous"
+  );
+});

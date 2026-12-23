@@ -140,6 +140,10 @@ function renderSnapshot(snap) {
   $("taskMetaLine").textContent = `${task.businessName} | ${task.nativeLanguage} -> ${task.targetLanguage} | Mode: ${task.activeMode} | Turn v${task.turnVersion}`;
   $("pinBadge").textContent = `PIN: ${task.pairingPin}`;
   $("pinBadge").classList.remove("hidden");
+  const swSel = $("switchLangSelect");
+  if (swSel && swSel.value !== task.targetLanguage) {
+    swSel.value = task.targetLanguage;
+  }
   $("modeBadge").textContent = task.activeMode === "idle" ? "Idle" : `${task.activeMode.toUpperCase()} Active`;
   $("modeBadge").className = `pill ${task.activeMode === "idle" ? "pill-muted" : "pill-emerald"}`;
 
@@ -297,6 +301,20 @@ $("createTaskBtn").addEventListener("click", async () => {
 $("newTaskBtn").addEventListener("click", () => {
   $("consolePanel").classList.add("hidden");
   $("setupPanel").classList.remove("hidden");
+});
+
+$("switchLangSelect")?.addEventListener("change", async (e) => {
+  if (!state.taskId) return;
+  try {
+    const snap = await api(`/api/tasks/${state.taskId}/language`, {
+      method: "POST",
+      body: JSON.stringify({ targetLanguage: e.target.value }),
+    });
+    renderSnapshot(snap);
+    showToast(`Switched call language to ${e.target.value}.`);
+  } catch (err) {
+    showToast(err.message);
+  }
 });
 
 $("startInitialCallBtn").addEventListener("click", async () => {
