@@ -1,85 +1,253 @@
+function detectBrowserUiLang() {
+  const nav = (navigator.language || "en-US").toLowerCase();
+  return nav.startsWith("zh") ? "zh" : "en";
+}
+
+function detectBrowserNativeLocale() {
+  const nav = (navigator.language || "en-US").toLowerCase();
+  if (nav.startsWith("zh-tw") || nav.startsWith("zh-hk") || nav.startsWith("zh-hant")) return "zh-TW";
+  if (nav.startsWith("zh")) return "zh-CN";
+  if (nav.startsWith("ja")) return "ja-JP";
+  if (nav.startsWith("ko")) return "ko-KR";
+  if (nav.startsWith("es")) return "es-US";
+  if (nav.startsWith("fr")) return "fr-FR";
+  if (nav.startsWith("de")) return "de-DE";
+  if (nav.startsWith("it")) return "it-IT";
+  if (nav.startsWith("pt")) return "pt-BR";
+  if (nav.startsWith("hi")) return "hi-IN";
+  if (nav.startsWith("vi")) return "vi-VN";
+  return "en-US";
+}
+
+const SCENARIO_META = {
+  "pet-grooming": {
+    icon: "🐶",
+    zh: {
+      title: "狗狗洗澡美容预约",
+      biz: "Paws & Suds Grooming",
+      tags: ["周四下午时间", "接不接大型犬", "全包总价<=80刀", "取消规则"],
+    },
+    en: {
+      title: "Dog Grooming Booking",
+      biz: "Paws & Suds Grooming",
+      tags: ["Thu PM slot", "Large dog OK?", "Total <= $80", "Cancel rule"],
+    },
+  },
+  "auto-service": {
+    icon: "🚗",
+    zh: {
+      title: "汽车刹车与机油检查",
+      biz: "Bayview Auto Care",
+      tags: ["周五上午送车", "含工时总价", "当天取车时间", "改期规则"],
+    },
+    en: {
+      title: "Brake & Oil Checkup",
+      biz: "Bayview Auto Care",
+      tags: ["Fri AM drop-off", "All-in quote", "Same-day ready", "Reschedule"],
+    },
+  },
+  "restaurant-booking": {
+    icon: "🍽️",
+    zh: {
+      title: "安静的室内晚餐订位",
+      biz: "Cedar Table Bistro",
+      tags: ["周六晚7点4人", "室内安静座位", "坚果过敏处理", "保留与违约金"],
+    },
+    en: {
+      title: "Quiet Dinner Reservation",
+      biz: "Cedar Table Bistro",
+      tags: ["Sat 7 PM for 4", "Quiet indoor", "Nut allergy", "No-show fee"],
+    },
+  },
+};
+
+const UI_COPY = {
+  zh: {
+    subtitle: "AI 替你打电话 · 自动识别语言 · 保留对方原话证据",
+    langToggle: "EN",
+    newTask: "换个任务",
+    heroTitle: "选一个场景，直接开始打电话",
+    heroSub: "不用选语言，接通后说中文、英文或其他语言都会自动识别并实时核对清单。",
+    requesterLabel: "你的名字",
+    autoLangPill: "🌐 语言自动识别（中 / 英 / 日 / 韩 等）",
+    createBtn: "生成配对码并开始",
+    advancedSummary: "更多设置（自定义场景、号码、手动指定语言）",
+    lblTitle: "任务标题",
+    lblBusiness: "商家名称",
+    lblNativeLang: "我的控制台语言",
+    lblTargetLang: "电话语言（默认自动）",
+    lblPhone: "对方号码（仅外呼模式需要）",
+    lblMaxShift: "临近改期自动同意上限（分钟）",
+    lblRealTwilio: "使用真实 Twilio 外呼（需白名单与鉴权）",
+    autoOption: "自动识别（推荐）",
+    dialEyebrow: "用手机拨打下面号码，按提示输入 4 位配对码即可测试",
+    copyBtn: "复制号码+PIN",
+    copiedToast: "已复制拨号信息",
+    recBadge: "双声道录音已开",
+    endCall: "挂断",
+    transcriptHeading: "实时对话字幕",
+    repeatBtn: "请对方重说",
+    whisperHeading: "悄悄给 AI 传话（仅自己可见）",
+    isolatedBadge: "不会原样念给对方",
+    whisperHint: "直接打字就行，AI 会自然换个说法替你问。",
+    whisperPlaceholder: "例如：问清楚有没有隐藏加价...",
+    whisperBtn: "发给 AI",
+    stopBtn: "立即停说",
+    simDrawerSummary: "没有手机？打开网页模拟器试玩",
+    startSimBtn: "启动模拟通话",
+    simTip: "点击下方预设一句话，或直接输入测试。",
+    simPlaceholder: "模拟商家回复一句话...",
+    simSendBtn: "发送回复",
+    auditHeading: "核对清单（对方原话为准）",
+    thItem: "项目",
+    thStatus: "状态",
+    thEvidence: "确认结果 / 原话",
+    followupHeading: "漏问补问",
+    followupBtn: "一键补问未确认项",
+    followupAllDone: "全部项目已按对方原话确认完毕。",
+    followupPending: (n) => `还有 ${n} 项未落实，挂断后可一键只补问缺项。`,
+    followupReadyPill: "可补问",
+    followupDonePill: "已齐",
+    moreToolsSummary: "更多：短通知定时回拨 & 通话录音记录",
+    shortNoticeHeading: "临近出发自动再确认",
+    scheduleAlarmBtn: "定时 5 秒演练回拨",
+    runCheckBtn: "立即确认一次",
+    legsHeading: "通话与录音记录",
+    emptyTranscript: "拨打上方号码输入 PIN 后，实时对话会出现在这里。",
+    emptyWhispers: "还没有发送私密指令。",
+    emptyLegs: "暂无通话记录。",
+    agentLabel: "AI 助手",
+    calleeLabel: "对方",
+    systemLabel: "系统",
+    statusMap: {
+      unasked: "待确认",
+      confirmed: "已确认",
+      ambiguous: "待明确",
+      conflict: "有冲突",
+      queued: "排队中",
+      waiting_turn: "等待开口",
+      applied: "已执行",
+      superseded: "已替换",
+      rejected: "已拒绝",
+      not_scheduled: "未定时",
+      scheduled: "已定时",
+      reconfirmed: "已复核",
+      change_proposed: "需审批",
+      unverified: "未接通",
+      in_progress: "通话中",
+      completed: "已完成",
+      simulated: "模拟中",
+      failed: "失败",
+    },
+  },
+  en: {
+    subtitle: "AI phone proxy with auto language detection and callee evidence",
+    langToggle: "中文",
+    newTask: "New Task",
+    heroTitle: "Pick a scenario and start calling",
+    heroSub: "No language setup needed. Speak English, Chinese, or another supported language and it adapts automatically.",
+    requesterLabel: "Your name",
+    autoLangPill: "🌐 Auto-Detect Language (12 languages)",
+    createBtn: "Get Pairing PIN & Start",
+    advancedSummary: "More options (custom task, phone, manual language override)",
+    lblTitle: "Task title",
+    lblBusiness: "Business name",
+    lblNativeLang: "My console language",
+    lblTargetLang: "Call language (default: Auto)",
+    lblPhone: "Target phone (outbound mode only)",
+    lblMaxShift: "Max auto-approved time shift (min)",
+    lblRealTwilio: "Use real Twilio outbound call (allowlist required)",
+    autoOption: "Auto-detect (Recommended)",
+    dialEyebrow: "Dial the number below and enter the 4-digit PIN when prompted",
+    copyBtn: "Copy Number + PIN",
+    copiedToast: "Copied dial info",
+    recBadge: "Dual recording ON",
+    endCall: "End Call",
+    transcriptHeading: "Live Transcript",
+    repeatBtn: "Ask Repeat",
+    whisperHeading: "Private Whisper (hidden from callee)",
+    isolatedBadge: "Isolated from TTS",
+    whisperHint: "Type in your own language; the AI rephrases it naturally.",
+    whisperPlaceholder: "e.g. Confirm there are no hidden fees...",
+    whisperBtn: "Send",
+    stopBtn: "Stop Speaking",
+    simDrawerSummary: "No phone handy? Open Web Simulator",
+    startSimBtn: "Start Simulator Call",
+    simTip: "Click a quick reply below or type your own.",
+    simPlaceholder: "Simulate what the business says...",
+    simSendBtn: "Send",
+    auditHeading: "Evidence Checklist",
+    thItem: "Item",
+    thStatus: "Status",
+    thEvidence: "Confirmed Value & Quote",
+    followupHeading: "Gap Follow-Up",
+    followupBtn: "1-Click Follow-Up",
+    followupAllDone: "All checklist items confirmed with callee evidence.",
+    followupPending: (n) => `${n} item(s) still unresolved. Follow up without altering confirmed items.`,
+    followupReadyPill: "Gaps open",
+    followupDonePill: "Complete",
+    moreToolsSummary: "More: Short-Notice Alarm & Call Recordings",
+    shortNoticeHeading: "Short-Notice Re-Confirmation",
+    scheduleAlarmBtn: "Schedule 5s Demo Alarm",
+    runCheckBtn: "Check Now",
+    legsHeading: "Call Legs & Recordings",
+    emptyTranscript: "Dial the number above and enter your PIN to see live speech here.",
+    emptyWhispers: "No private whispers yet.",
+    emptyLegs: "No calls yet.",
+    agentLabel: "AI Assistant",
+    calleeLabel: "Callee",
+    systemLabel: "System",
+    statusMap: {
+      unasked: "Pending",
+      confirmed: "Confirmed",
+      ambiguous: "Unclear",
+      conflict: "Conflict",
+      queued: "Queued",
+      waiting_turn: "Waiting",
+      applied: "Applied",
+      superseded: "Replaced",
+      rejected: "Rejected",
+      not_scheduled: "Not set",
+      scheduled: "Scheduled",
+      reconfirmed: "Confirmed",
+      change_proposed: "Needs review",
+      unverified: "Unverified",
+      in_progress: "Active",
+      completed: "Done",
+      simulated: "Simulated",
+      failed: "Failed",
+    },
+  },
+};
+
 const state = {
   meta: null,
+  selectedPresetId: "pet-grooming",
   taskId: null,
   snapshot: null,
   ws: null,
   mode: "simulator",
   demoToken: "",
-  audioEnabled: false,
-  lastSpokenId: null,
-  uiLang: "en",
+  uiLang: detectBrowserUiLang(),
+  nativeLocale: detectBrowserNativeLocale(),
 };
-
-const UI_COPY = {
-  en: {
-    subtitle: "Cross-language & accessible AI phone accountability proxy",
-    setupTitle: "1. Pre-Call Task Card & Mandatory Checklist",
-    createBtn: "Create Task & Open Console",
-    startCall: "Start Call",
-    endCall: "End Call",
-    newTask: "New Task",
-    auditTitle: "Evidence-Backed Audit Table",
-    whisperTitle: "Private Whisper Command Queue",
-    whisperBtn: "Queue Whisper",
-    repeatBtn: "Ask Repeat",
-    stopBtn: "Stop Speaking",
-    followupTitle: "Scoped Follow-up (Gap Recovery)",
-    followupBtn: "1-Click Scoped Follow-up",
-    shortNoticeTitle: "Short-Notice Re-Confirmation",
-    langToggle: "中文",
-  },
-  zh: {
-    subtitle: "跨语言与无障碍 AI 电话承诺代办控制台",
-    setupTitle: "1. 拨号前任务卡与必答核对清单",
-    createBtn: "创建任务并打开控制台",
-    startCall: "开始通话",
-    endCall: "挂断通话",
-    newTask: "新建任务",
-    auditTitle: "对方原话证据核对表",
-    whisperTitle: "私密母语耳语队列（不漏给对方）",
-    whisperBtn: "发送耳语",
-    repeatBtn: "请对方重说",
-    stopBtn: "立即停说",
-    followupTitle: "精准范围补问（Gap Follow-up）",
-    followupBtn: "一键补问未确认项",
-    shortNoticeTitle: "临近出发短通知确认",
-    langToggle: "EN",
-  },
-};
-
-function applyUiLanguage() {
-  const c = UI_COPY[state.uiLang];
-  const sub = document.querySelector(".subtitle");
-  if (sub) sub.textContent = c.subtitle;
-  const setupH2 = document.querySelector("#setupPanel .section-head h2");
-  if (setupH2) setupH2.textContent = c.setupTitle;
-  $("createTaskBtn").textContent = c.createBtn;
-  $("startInitialCallBtn").textContent = c.startCall;
-  $("endCallBtn").textContent = c.endCall;
-  $("newTaskBtn").textContent = c.newTask;
-  const whH3 = document.querySelector(".whisper-head h3");
-  if (whH3) whH3.textContent = c.whisperTitle;
-  const whSubmit = document.querySelector("#whisperForm button[type='submit']");
-  if (whSubmit) whSubmit.textContent = c.whisperBtn;
-  const repBtn = $("askRepeatBtn");
-  if (repBtn) repBtn.textContent = c.repeatBtn;
-  $("urgentStopBtn").textContent = c.stopBtn;
-  $("followupBtn").textContent = c.followupBtn;
-  const rightCards = document.querySelectorAll(".right-stack .card .section-head h2");
-  if (rightCards[0]) rightCards[0].textContent = c.auditTitle;
-  if (rightCards[1]) rightCards[1].textContent = c.followupTitle;
-  if (rightCards[2]) rightCards[2].textContent = c.shortNoticeTitle;
-  $("uiLangToggleBtn").textContent = c.langToggle;
-}
 
 const $ = (id) => document.getElementById(id);
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
 
 function showToast(msg) {
   const el = $("toast");
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.add("hidden"), 3200);
+  showToast._t = setTimeout(() => el.classList.add("hidden"), 2800);
 }
 
 async function api(url, opts = {}) {
@@ -91,70 +259,164 @@ async function api(url, opts = {}) {
   return data;
 }
 
-async function loadMeta() {
-  const meta = await api("/api/meta");
-  state.meta = meta;
+function labelStatus(status) {
+  return UI_COPY[state.uiLang].statusMap[status] || status;
+}
 
-  const presetSel = $("presetSelect");
-  presetSel.innerHTML = meta.presets
-    .map((p) => `<option value="${p.id}">${escapeHtml(p.title)} (${escapeHtml(p.businessName)})</option>`)
+function statusPillClass(status) {
+  if (status === "confirmed" || status === "applied" || status === "reconfirmed" || status === "completed") {
+    return "pill-emerald";
+  }
+  if (
+    status === "ambiguous" ||
+    status === "waiting_turn" ||
+    status === "queued" ||
+    status === "change_proposed" ||
+    status === "scheduled" ||
+    status === "in_progress"
+  ) {
+    return "pill-amber";
+  }
+  if (status === "conflict" || status === "unverified" || status === "failed") {
+    return "pill-red";
+  }
+  return "pill-muted";
+}
+
+function renderScenarioCards() {
+  const grid = $("scenarioGrid");
+  if (!grid || !state.meta) return;
+  const lang = state.uiLang;
+  grid.innerHTML = state.meta.presets
+    .map((p) => {
+      const m = SCENARIO_META[p.id];
+      const localized = m ? m[lang] : { title: p.title, biz: p.businessName, tags: p.slots.map((s) => s.label) };
+      const icon = m ? m.icon : "📞";
+      const isSelected = state.selectedPresetId === p.id;
+      return `<button type="button" class="scenario-card ${isSelected ? "selected" : ""}" data-preset="${escapeHtml(p.id)}">
+        <div class="scenario-top">
+          <span class="scenario-icon">${icon}</span>
+          <span class="scenario-check">${isSelected ? "✓" : ""}</span>
+        </div>
+        <div class="scenario-title">${escapeHtml(localized.title)}</div>
+        <div class="scenario-biz">${escapeHtml(localized.biz)}</div>
+        <div class="scenario-tags">
+          ${localized.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}
+        </div>
+      </button>`;
+    })
     .join("");
-  applyPresetFields(meta.presets[0].id);
 
-  const langOpts = meta.languages
-    .map((l) => `<option value="${l.code}">${escapeHtml(l.label)}</option>`)
-    .join("");
-  $("nativeLangSelect").innerHTML = langOpts;
-  $("targetLangSelect").innerHTML = langOpts;
-  $("nativeLangSelect").value = "zh-CN";
-  $("targetLangSelect").value = "en-US";
-  const swSel = $("switchLangSelect");
-  if (swSel) {
-    swSel.innerHTML = meta.languages
-      .map((l) => `<option value="${l.code}">${escapeHtml(l.label)}</option>`)
-      .join("");
-    swSel.value = "en-US";
-  }
-
-  if (meta.twilioNumber) {
-    const db = $("dialBadge");
-    if (db) {
-      db.textContent = `Dial: ${meta.twilioNumber}`;
-      db.classList.remove("hidden");
-    }
-  }
-  const tb = $("twilioBadge");
-  if (meta.twilioConfigured) {
-    tb.textContent = "Twilio Credentials Detected";
-    tb.className = "pill pill-emerald";
-  } else {
-    tb.textContent = "Twilio Offline (Simulator Mode)";
-    tb.className = "pill pill-amber";
-  }
-
-  const lb = $("llmBadge");
-  if (meta.llmConfigured) {
-    lb.textContent = "LLM Live (Streaming)";
-    lb.className = "pill pill-emerald";
-  } else {
-    lb.textContent = "LLM Offline (Deterministic)";
-    lb.className = "pill pill-muted";
-  }
+  grid.querySelectorAll("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-preset");
+      state.selectedPresetId = id;
+      applyPresetFields(id);
+      renderScenarioCards();
+    });
+  });
 }
 
 function applyPresetFields(presetId) {
+  if (!state.meta) return;
   const p = state.meta.presets.find((x) => x.id === presetId);
   if (!p) return;
   $("titleInput").value = p.title;
   $("businessInput").value = p.businessName;
 }
 
-function escapeHtml(str) {
-  return String(str ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+function populateLanguageDropdowns() {
+  if (!state.meta) return;
+  const c = UI_COPY[state.uiLang];
+  const langOpts = state.meta.languages
+    .map((l) => `<option value="${l.code}">${escapeHtml(l.label)}</option>`)
+    .join("");
+  const nativeSel = $("nativeLangSelect");
+  const prevNative = nativeSel.value || state.nativeLocale;
+  nativeSel.innerHTML = langOpts;
+  nativeSel.value = state.meta.languages.some((l) => l.code === prevNative) ? prevNative : "en-US";
+
+  const targetSel = $("targetLangSelect");
+  const prevTarget = targetSel.value || "auto";
+  targetSel.innerHTML = `<option value="auto">${escapeHtml(c.autoOption)}</option>${langOpts}`;
+  targetSel.value = prevTarget;
+
+  const swSel = $("switchLangSelect");
+  if (swSel) {
+    const prevSw = swSel.value || "auto";
+    swSel.innerHTML = `<option value="auto">${escapeHtml(c.autoOption)}</option>${langOpts}`;
+    swSel.value = prevSw;
+  }
+}
+
+function applyUiLanguage() {
+  const c = UI_COPY[state.uiLang];
+  document.documentElement.lang = state.uiLang === "zh" ? "zh-CN" : "en";
+  $("uiSubtitle").textContent = c.subtitle;
+  $("uiLangToggleBtn").textContent = c.langToggle;
+  $("newTaskBtn").textContent = c.newTask;
+  $("heroTitle").textContent = c.heroTitle;
+  $("heroSub").textContent = c.heroSub;
+  $("requesterLabel").textContent = c.requesterLabel;
+  $("autoLangPill").textContent = c.autoLangPill;
+  $("createTaskBtn").textContent = c.createBtn;
+  $("advancedSummary").textContent = c.advancedSummary;
+  $("lblTitle").textContent = c.lblTitle;
+  $("lblBusiness").textContent = c.lblBusiness;
+  $("lblNativeLang").textContent = c.lblNativeLang;
+  $("lblTargetLang").textContent = c.lblTargetLang;
+  $("lblPhone").textContent = c.lblPhone;
+  $("lblMaxShift").textContent = c.lblMaxShift;
+  $("lblRealTwilio").textContent = c.lblRealTwilio;
+  $("dialEyebrow").textContent = c.dialEyebrow;
+  $("copyDialBtn").textContent = c.copyBtn;
+  $("recBadge").textContent = c.recBadge;
+  $("endCallBtn").textContent = c.endCall;
+  $("transcriptHeading").textContent = c.transcriptHeading;
+  $("askRepeatBtn").textContent = c.repeatBtn;
+  $("whisperHeading").textContent = c.whisperHeading;
+  $("isolatedBadge").textContent = c.isolatedBadge;
+  $("whisperHint").textContent = c.whisperHint;
+  $("whisperInput").placeholder = c.whisperPlaceholder;
+  $("whisperSubmitBtn").textContent = c.whisperBtn;
+  $("urgentStopBtn").textContent = c.stopBtn;
+  $("simDrawerSummary").textContent = c.simDrawerSummary;
+  $("startInitialCallBtn").textContent = c.startSimBtn;
+  $("simTipText").textContent = c.simTip;
+  $("simInput").placeholder = c.simPlaceholder;
+  $("simSendBtn").textContent = c.simSendBtn;
+  $("auditHeading").textContent = c.auditHeading;
+  $("thItem").textContent = c.thItem;
+  $("thStatus").textContent = c.thStatus;
+  $("thEvidence").textContent = c.thEvidence;
+  $("followupHeading").textContent = c.followupHeading;
+  $("followupBtn").textContent = c.followupBtn;
+  $("moreToolsSummary").textContent = c.moreToolsSummary;
+  $("shortNoticeHeading").textContent = c.shortNoticeHeading;
+  $("scheduleShortNoticeBtn").textContent = c.scheduleAlarmBtn;
+  $("triggerShortNoticeNowBtn").textContent = c.runCheckBtn;
+  $("legsHeading").textContent = c.legsHeading;
+
+  populateLanguageDropdowns();
+  renderScenarioCards();
+  if (state.snapshot) {
+    renderSnapshot(state.snapshot);
+  }
+}
+
+async function loadMeta() {
+  const meta = await api("/api/meta");
+  state.meta = meta;
+  if (meta.twilioNumber) {
+    $("heroPhoneNumber").textContent = formatUsPhone(meta.twilioNumber);
+  }
+  applyPresetFields(state.selectedPresetId);
+  applyUiLanguage();
+}
+
+function formatUsPhone(e164) {
+  const m = String(e164 || "").match(/^\+1(\d{3})(\d{3})(\d{4})$/);
+  return m ? `+1 (${m[1]}) ${m[2]}-${m[3]}` : e164;
 }
 
 function connectWs(taskId) {
@@ -180,51 +442,52 @@ function connectWs(taskId) {
   state.ws = ws;
 }
 
-function statusPillClass(status) {
-  if (status === "confirmed" || status === "applied" || status === "reconfirmed" || status === "completed") {
-    return "pill-emerald";
-  }
-  if (status === "ambiguous" || status === "waiting_turn" || status === "queued" || status === "change_proposed" || status === "scheduled") {
-    return "pill-amber";
-  }
-  if (status === "conflict" || status === "unverified" || status === "failed") {
-    return "pill-red";
-  }
-  return "pill-muted";
-}
-
-function maybeSpeakLatestAgent(transcripts) {
-  if (!state.audioEnabled || !("speechSynthesis" in window)) return;
-  const lastAgent = [...transcripts].reverse().find((t) => t.speaker === "agent");
-  if (!lastAgent || lastAgent.id === state.lastSpokenId) return;
-  state.lastSpokenId = lastAgent.id;
-  try {
-    window.speechSynthesis.cancel();
-    const utt = new SpeechSynthesisUtterance(lastAgent.originalText);
-    utt.lang = lastAgent.originalLanguage || "en-US";
-    utt.rate = 1.04;
-    window.speechSynthesis.speak(utt);
-  } catch {
-    // ignore speech synthesis errors
-  }
-}
-
 function renderSnapshot(snap) {
   state.snapshot = snap;
+  const c = UI_COPY[state.uiLang];
   const { task, slots, whispers, transcripts, callLegs, gapSummary, followupBrief, quickWhispers } = snap;
 
-  $("taskTitleHeading").textContent = task.title;
-  $("taskMetaLine").textContent = `${task.businessName} | ${task.nativeLanguage} -> ${task.targetLanguage} | Mode: ${task.activeMode} | Turn v${task.turnVersion}`;
-  $("pinBadge").textContent = `PIN: ${task.pairingPin}`;
-  $("pinBadge").classList.remove("hidden");
-  const swSel = $("switchLangSelect");
-  if (swSel && swSel.value !== task.targetLanguage) {
-    swSel.value = task.targetLanguage;
-  }
-  $("modeBadge").textContent = task.activeMode === "idle" ? "Idle" : `${task.activeMode.toUpperCase()} Active`;
-  $("modeBadge").className = `pill ${task.activeMode === "idle" ? "pill-muted" : "pill-emerald"}`;
+  $("heroPinValue").textContent = task.pairingPin;
+  const metaScenario = SCENARIO_META[task.presetId]?.[state.uiLang]?.title || task.title;
+  $("taskMetaLine").textContent = `${metaScenario} · ${task.businessName}`;
 
-  // Dynamic context-aware whisper chips
+  const detBadge = $("detectedLangBadge");
+  detBadge.textContent = task.autoDetectLanguage
+    ? `🌐 Auto: ${task.targetLanguage}`
+    : `🌐 ${task.targetLanguage}`;
+
+  const swSel = $("switchLangSelect");
+  if (swSel) {
+    const desired = task.autoDetectLanguage ? "auto" : task.targetLanguage;
+    if (swSel.value !== desired) swSel.value = desired;
+  }
+
+  $("endCallBtn").disabled = task.activeMode === "idle";
+  $("startInitialCallBtn").disabled = task.activeMode !== "idle";
+
+  // Transcript feed
+  const feed = $("transcriptFeed");
+  feed.innerHTML = transcripts.length
+    ? transcripts
+        .map((t) => {
+          const roleLabel =
+            t.speaker === "agent"
+              ? c.agentLabel
+              : t.speaker === "callee"
+                ? c.calleeLabel
+                : c.systemLabel;
+          const time = new Date(t.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+          return `<div class="msg msg-${t.speaker}">
+            <div class="msg-meta"><span>${roleLabel}</span><span>${time}</span></div>
+            <div>${escapeHtml(t.originalText)}</div>
+            ${t.translatedText ? `<div class="msg-trans">${escapeHtml(t.translatedText)}</div>` : ""}
+          </div>`;
+        })
+        .join("")
+    : `<div class="msg msg-system">${escapeHtml(c.emptyTranscript)}</div>`;
+  feed.scrollTop = feed.scrollHeight;
+
+  // Dynamic whisper chips
   const chipBox = $("dynamicWhisperChips");
   if (chipBox && Array.isArray(quickWhispers)) {
     chipBox.innerHTML = quickWhispers
@@ -240,29 +503,7 @@ function renderSnapshot(snap) {
     });
   }
 
-  maybeSpeakLatestAgent(transcripts);
-
-  $("endCallBtn").disabled = task.activeMode === "idle";
-  $("startInitialCallBtn").disabled = task.activeMode !== "idle";
-
-  // Transcript feed
-  const feed = $("transcriptFeed");
-  feed.innerHTML = transcripts.length
-    ? transcripts
-        .map((t) => {
-          const roleLabel = t.speaker === "agent" ? "LinguaRelay Agent" : t.speaker === "callee" ? "Callee" : "System";
-          const time = new Date(t.timestamp).toLocaleTimeString();
-          return `<div class="msg msg-${t.speaker}">
-            <div class="msg-meta"><span>${roleLabel} (${t.originalLanguage})</span><span>${time}</span></div>
-            <div>${escapeHtml(t.originalText)}</div>
-            ${t.translatedText ? `<div class="msg-trans">${escapeHtml(t.translatedText)}</div>` : ""}
-          </div>`;
-        })
-        .join("")
-    : `<div class="msg msg-system">Click "Start Call" to begin. Every confirmation requires callee evidence.</div>`;
-  feed.scrollTop = feed.scrollHeight;
-
-  // Whisper queue
+  // Whisper list
   $("whisperList").innerHTML = whispers.length
     ? whispers
         .slice()
@@ -271,16 +512,16 @@ function renderSnapshot(snap) {
           (w) => `<div class="whisper-item">
             <div>
               <strong>${escapeHtml(w.text)}</strong>
-              <div class="hint">${escapeHtml(w.note || "")}</div>
+              ${w.note ? `<div class="hint">${escapeHtml(w.note)}</div>` : ""}
             </div>
-            <span class="pill ${statusPillClass(w.status)}">${w.status}</span>
+            <span class="pill ${statusPillClass(w.status)}">${escapeHtml(labelStatus(w.status))}</span>
           </div>`
         )
         .join("")
-    : `<div class="hint">No whispers queued yet.</div>`;
+    : `<div class="hint">${escapeHtml(c.emptyWhispers)}</div>`;
 
-  // Accountability Audit Table
-  $("gapBadge").textContent = `${gapSummary.confirmed} / ${gapSummary.total} Confirmed`;
+  // Audit table
+  $("gapBadge").textContent = `${gapSummary.confirmed} / ${gapSummary.total}`;
   $("gapBadge").className = `pill ${gapSummary.readyForCompletion ? "pill-emerald" : "pill-amber"}`;
 
   $("slotTableBody").innerHTML = slots
@@ -288,23 +529,27 @@ function renderSnapshot(snap) {
       const valueText = s.confirmedValue
         ? `<strong>${escapeHtml(s.confirmedValue)}</strong>`
         : s.proposedChange
-          ? `<span class="hint">Unclear: ${escapeHtml(s.proposedChange)}</span>`
+          ? `<span class="hint">${escapeHtml(s.proposedChange)}</span>`
           : `<span class="hint">${escapeHtml(s.requirement)}</span>`;
       const quoteText = s.evidenceQuote
         ? `<div class="evidence-quote">"${escapeHtml(s.evidenceQuote)}"</div>`
         : "";
       return `<tr>
         <td><strong>${escapeHtml(s.label)}</strong></td>
-        <td><span class="pill ${statusPillClass(s.status)}">${s.status}</span></td>
+        <td><span class="pill ${statusPillClass(s.status)}">${escapeHtml(labelStatus(s.status))}</span></td>
         <td>${valueText}${quoteText}</td>
       </tr>`;
     })
     .join("");
 
   // Follow-up card
+  const fCard = $("followupCard");
+  fCard.classList.toggle("ready", Boolean(followupBrief.canFollowup));
+  $("followupPill").textContent = followupBrief.canFollowup ? c.followupReadyPill : c.followupDonePill;
+  $("followupPill").className = `pill ${followupBrief.canFollowup ? "pill-amber" : "pill-emerald"}`;
   $("followupSummary").textContent = followupBrief.canFollowup
-    ? `${followupBrief.slotKeys.length} unresolved item(s) detected: ${followupBrief.slotKeys.join(", ")}.`
-    : "All required checklist items are confirmed with callee evidence.";
+    ? c.followupPending(followupBrief.slotKeys.length)
+    : c.followupAllDone;
   $("followupBtn").disabled = !followupBrief.canFollowup || task.activeMode !== "idle";
   const qBox = $("followupQuoteBox");
   if (followupBrief.canFollowup && followupBrief.openingLine) {
@@ -316,13 +561,13 @@ function renderSnapshot(snap) {
 
   // Short-notice card
   const sn = task.shortNotice;
-  $("shortNoticeBadge").textContent = sn.outcome;
+  $("shortNoticeBadge").textContent = labelStatus(sn.outcome);
   $("shortNoticeBadge").className = `pill ${statusPillClass(sn.outcome)}`;
   if (sn.summary) {
     $("shortNoticeSummary").textContent = sn.summary;
   }
 
-  // Call legs
+  // Call legs & recordings
   $("callLegsList").innerHTML = callLegs.length
     ? callLegs
         .slice()
@@ -330,19 +575,18 @@ function renderSnapshot(snap) {
         .map(
           (l) => `<div class="leg-item">
             <div>
-              <strong>${l.purpose}</strong> (${escapeHtml(l.toNumber)})
-              <div class="hint">claim: ${escapeHtml(l.claimId)}</div>
+              <strong>${escapeHtml(l.purpose)}</strong> · ${escapeHtml(l.toNumber)}
+              ${l.recordingSid ? `<div class="hint">Recording: ${escapeHtml(l.recordingSid)}${l.recordingDurationSec ? ` (${l.recordingDurationSec}s)` : ""}</div>` : ""}
+              ${l.error ? `<div class="hint">${escapeHtml(l.error)}</div>` : ""}
             </div>
-            <span class="pill ${statusPillClass(l.status)}">${l.status}</span>
+            <span class="pill ${statusPillClass(l.status)}">${escapeHtml(labelStatus(l.status))}</span>
           </div>`
         )
         .join("")
-    : `<div class="hint">No call legs placed yet.</div>`;
+    : `<div class="hint">${escapeHtml(c.emptyLegs)}</div>`;
 }
 
 // Event bindings
-$("presetSelect").addEventListener("change", (e) => applyPresetFields(e.target.value));
-
 $("realTwilioToggle").addEventListener("change", (e) => {
   state.mode = e.target.checked ? "twilio" : "simulator";
   $("demoTokenInput").classList.toggle("hidden", !e.target.checked);
@@ -351,15 +595,16 @@ $("realTwilioToggle").addEventListener("change", (e) => {
 $("createTaskBtn").addEventListener("click", async () => {
   try {
     state.demoToken = $("demoTokenInput").value.trim();
+    const targetLang = $("targetLangSelect").value || "auto";
     const snap = await api("/api/tasks", {
       method: "POST",
       body: JSON.stringify({
-        presetId: $("presetSelect").value,
+        presetId: state.selectedPresetId,
         title: $("titleInput").value,
         businessName: $("businessInput").value,
-        requesterName: $("requesterInput").value,
-        nativeLanguage: $("nativeLangSelect").value,
-        targetLanguage: $("targetLangSelect").value,
+        requesterName: $("requesterInput").value.trim() || "Alex",
+        nativeLanguage: $("nativeLangSelect").value || state.nativeLocale,
+        targetLanguage: targetLang,
         targetPhone: $("phoneInput").value,
         maxShiftMinutes: Number($("maxShiftInput").value) || 30,
       }),
@@ -367,9 +612,9 @@ $("createTaskBtn").addEventListener("click", async () => {
     state.taskId = snap.task.id;
     $("setupPanel").classList.add("hidden");
     $("consolePanel").classList.remove("hidden");
+    $("newTaskBtn").classList.remove("hidden");
     renderSnapshot(snap);
     connectWs(state.taskId);
-    showToast("Task card created. Ready to place call.");
   } catch (err) {
     showToast(err.message);
   }
@@ -378,6 +623,19 @@ $("createTaskBtn").addEventListener("click", async () => {
 $("newTaskBtn").addEventListener("click", () => {
   $("consolePanel").classList.add("hidden");
   $("setupPanel").classList.remove("hidden");
+  $("newTaskBtn").classList.add("hidden");
+});
+
+$("copyDialBtn").addEventListener("click", async () => {
+  const num = state.meta?.twilioNumber || "+18304457314";
+  const pin = state.snapshot?.task.pairingPin || "";
+  const text = `${num} PIN: ${pin}`;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(UI_COPY[state.uiLang].copiedToast);
+  } catch {
+    showToast(text);
+  }
 });
 
 $("switchLangSelect")?.addEventListener("change", async (e) => {
@@ -388,7 +646,6 @@ $("switchLangSelect")?.addEventListener("change", async (e) => {
       body: JSON.stringify({ targetLanguage: e.target.value }),
     });
     renderSnapshot(snap);
-    showToast(`Switched call language to ${e.target.value}.`);
   } catch (err) {
     showToast(err.message);
   }
@@ -401,7 +658,6 @@ $("startInitialCallBtn").addEventListener("click", async () => {
       body: JSON.stringify({ mode: state.mode, toNumber: $("phoneInput").value }),
     });
     renderSnapshot(snap);
-    showToast(`Started ${state.mode} call.`);
   } catch (err) {
     showToast(err.message);
   }
@@ -419,12 +675,11 @@ $("endCallBtn").addEventListener("click", async () => {
   }
 });
 
-$("askRepeatBtn")?.addEventListener("click", async () => {
+$("askRepeatBtn").addEventListener("click", async () => {
   if (!state.taskId) return;
   try {
     const snap = await api(`/api/tasks/${state.taskId}/repeat`, { method: "POST" });
     renderSnapshot(snap);
-    showToast("Asked callee to repeat clearly.");
   } catch (err) {
     showToast(err.message);
   }
@@ -438,7 +693,6 @@ $("urgentStopBtn").addEventListener("click", async () => {
       body: JSON.stringify({ text: "Stop speaking", priority: "urgent_stop" }),
     });
     renderSnapshot(snap);
-    showToast("Agent turn stopped immediately.");
   } catch (err) {
     showToast(err.message);
   }
@@ -455,7 +709,6 @@ $("whisperForm").addEventListener("submit", async (e) => {
     });
     $("whisperInput").value = "";
     renderSnapshot(snap);
-    showToast("Whisper queued privately.");
   } catch (err) {
     showToast(err.message);
   }
@@ -508,12 +761,6 @@ document.querySelectorAll("[data-hangup]").forEach((btn) => {
   });
 });
 
-document.querySelectorAll("[data-whisper]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    $("whisperInput").value = btn.getAttribute("data-whisper");
-  });
-});
-
 function downloadFile(filename, content, mimeType) {
   const blob = new Blob([content], { type: mimeType });
   const a = document.createElement("a");
@@ -522,14 +769,6 @@ function downloadFile(filename, content, mimeType) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-
-$("audioToggleBtn").addEventListener("click", () => {
-  state.audioEnabled = !state.audioEnabled;
-  $("audioToggleBtn").textContent = `Audio: ${state.audioEnabled ? "On" : "Off"}`;
-  if (!state.audioEnabled && "speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
-});
 
 $("exportReceiptBtn").addEventListener("click", () => {
   if (!state.snapshot) return;
@@ -557,9 +796,7 @@ $("exportIcsBtn").addEventListener("click", () => {
   const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const end = new Date(start.getTime() + 60 * 60 * 1000);
   const fmt = (d) => d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-  const desc = slots
-    .map((s) => `${s.label}: ${s.confirmedValue || s.status}`)
-    .join("\\n");
+  const desc = slots.map((s) => `${s.label}: ${s.confirmedValue || s.status}`).join("\\n");
   const ics = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -584,7 +821,6 @@ $("followupBtn").addEventListener("click", async () => {
       body: JSON.stringify({ mode: state.mode, toNumber: $("phoneInput").value }),
     });
     renderSnapshot(snap);
-    showToast("Scoped follow-up call launched for unresolved items only.");
   } catch (err) {
     showToast(err.message);
   }
@@ -601,7 +837,6 @@ $("scheduleShortNoticeBtn").addEventListener("click", async () => {
       }),
     });
     renderSnapshot(snap);
-    showToast("DO Alarm scheduled for 5 seconds from now.");
   } catch (err) {
     showToast(err.message);
   }
@@ -618,7 +853,6 @@ $("triggerShortNoticeNowBtn").addEventListener("click", async () => {
       }),
     });
     renderSnapshot(snap);
-    showToast("Short-notice confirmation call started.");
   } catch (err) {
     showToast(err.message);
   }

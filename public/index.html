@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LinguaRelay - Evidence-Backed AI Phone Proxy</title>
+  <title>LinguaRelay - AI 电话代办助手</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,194 +12,205 @@
       <div class="brand-mark">LR</div>
       <div>
         <h1>LinguaRelay</h1>
-        <p class="subtitle">Cross-language &amp; accessible AI phone accountability proxy</p>
+        <p id="uiSubtitle" class="subtitle"></p>
       </div>
     </div>
-    <div class="header-status">
-      <button id="uiLangToggleBtn" class="btn btn-secondary btn-sm">中文 / EN</button>
-      <span id="dialBadge" class="pill pill-emerald hidden">Dial: --</span>
-      <span id="pinBadge" class="pill pill-emerald hidden">PIN: ----</span>
-      <span id="llmBadge" class="pill pill-muted">LLM: Checking...</span>
-      <span id="modeBadge" class="pill pill-muted">Simulator Ready</span>
-      <span id="twilioBadge" class="pill pill-muted">Checking Twilio...</span>
-      <button id="audioToggleBtn" class="btn btn-secondary btn-sm">Audio: Off</button>
-      <button id="newTaskBtn" class="btn btn-secondary">New Task</button>
+    <div class="header-actions">
+      <button id="uiLangToggleBtn" class="btn btn-secondary btn-sm" type="button">EN</button>
+      <button id="newTaskBtn" class="btn btn-secondary btn-sm hidden" type="button"></button>
     </div>
   </header>
 
   <main class="container">
-    <!-- Setup Panel -->
-    <section id="setupPanel" class="card setup-card">
-      <div class="section-head">
-        <h2>1. Pre-Call Task Card &amp; Mandatory Checklist</h2>
-        <span class="hint">No vague summaries: every confirmed item requires callee evidence.</span>
+    <!-- Step 1: Ultra-clean Home Screen -->
+    <section id="setupPanel" class="setup-wrap">
+      <div class="hero-copy">
+        <h2 id="heroTitle"></h2>
+        <p id="heroSub" class="hero-sub"></p>
       </div>
 
-      <div class="form-grid">
-        <label class="field">
-          <span>Preset Scenario</span>
-          <select id="presetSelect"></select>
+      <div id="scenarioGrid" class="scenario-grid"></div>
+
+      <div class="start-bar card">
+        <label class="inline-name">
+          <span id="requesterLabel"></span>
+          <input id="requesterInput" type="text" value="Alex" maxlength="40" />
         </label>
-        <label class="field">
-          <span>Task Title</span>
-          <input id="titleInput" type="text" placeholder="Dog Bath &amp; Grooming Appointment" />
-        </label>
-        <label class="field">
-          <span>Business Name</span>
-          <input id="businessInput" type="text" placeholder="Paws &amp; Suds Grooming" />
-        </label>
-        <label class="field">
-          <span>Your Name (Requester)</span>
-          <input id="requesterInput" type="text" value="Alex" />
-        </label>
-        <label class="field">
-          <span>Your Language (Console / Whisper)</span>
-          <select id="nativeLangSelect"></select>
-        </label>
-        <label class="field">
-          <span>Call Language (Target Phone)</span>
-          <select id="targetLangSelect"></select>
-        </label>
-        <label class="field">
-          <span>Target Phone (E.164 for Twilio mode)</span>
-          <input id="phoneInput" type="text" value="+14155550199" />
-        </label>
-        <label class="field">
-          <span>Short-Notice Max Auto-Shift (min)</span>
-          <input id="maxShiftInput" type="number" min="0" max="180" value="30" />
-        </label>
+        <div id="autoLangPill" class="auto-pill"></div>
+        <button id="createTaskBtn" class="btn btn-primary btn-lg" type="button"></button>
       </div>
 
-      <div class="accessibility-note">
-        <strong>Accessibility tip:</strong> Set both languages to <code>English (US)</code> to use LinguaRelay as a live text-to-voice phone relay.
-      </div>
-
-      <div class="setup-actions">
-        <label class="inline-check">
-          <input id="realTwilioToggle" type="checkbox" />
-          <span>Use Real Twilio Outbound Call (requires configured credentials &amp; allowlist)</span>
-        </label>
-        <input id="demoTokenInput" type="password" class="token-input hidden" placeholder="X-Demo-Token (if enabled)" />
-        <button id="createTaskBtn" class="btn btn-primary">Create Task &amp; Open Console</button>
-      </div>
+      <details id="advancedSetupDetails" class="drawer setup-drawer">
+        <summary id="advancedSummary"></summary>
+        <div class="drawer-body">
+          <div class="form-grid">
+            <label class="field">
+              <span id="lblTitle"></span>
+              <input id="titleInput" type="text" />
+            </label>
+            <label class="field">
+              <span id="lblBusiness"></span>
+              <input id="businessInput" type="text" />
+            </label>
+            <label class="field">
+              <span id="lblNativeLang"></span>
+              <select id="nativeLangSelect"></select>
+            </label>
+            <label class="field">
+              <span id="lblTargetLang"></span>
+              <select id="targetLangSelect"></select>
+            </label>
+            <label class="field">
+              <span id="lblPhone"></span>
+              <input id="phoneInput" type="text" value="+14155550199" />
+            </label>
+            <label class="field">
+              <span id="lblMaxShift"></span>
+              <input id="maxShiftInput" type="number" min="0" max="180" value="30" />
+            </label>
+          </div>
+          <div class="adv-footer">
+            <label class="inline-check">
+              <input id="realTwilioToggle" type="checkbox" />
+              <span id="lblRealTwilio"></span>
+            </label>
+            <input id="demoTokenInput" type="password" class="token-input hidden" placeholder="X-Demo-Token" />
+          </div>
+        </div>
+      </details>
     </section>
 
-    <!-- Live Console -->
-    <section id="consolePanel" class="console-grid hidden">
-      <!-- Left Column: Bilingual Transcript + Whisper Queue -->
-      <div class="card col-card">
-        <div class="section-head">
-          <div>
-            <h2 id="taskTitleHeading">Task Console</h2>
-            <p id="taskMetaLine" class="meta-line"></p>
+    <!-- Step 2: Clean Live Call Cockpit -->
+    <section id="consolePanel" class="hidden">
+      <!-- Hero Dial & PIN Strip -->
+      <div class="call-hero card">
+        <div class="call-hero-left">
+          <div class="dial-eyebrow" id="dialEyebrow"></div>
+          <div class="dial-main">
+            <span id="heroPhoneNumber" class="hero-phone">+1 (830) 445-7314</span>
+            <span class="dial-sep">·</span>
+            <span class="hero-pin-label" id="heroPinLabel">PIN</span>
+            <span id="heroPinValue" class="hero-pin">----</span>
+            <button id="copyDialBtn" class="btn btn-secondary btn-sm" type="button"></button>
+            <span id="recBadge" class="pill pill-emerald"></span>
           </div>
-          <div class="call-controls">
-            <select id="switchLangSelect" class="lang-switch" title="Switch Call Language Live"></select>
-            <button id="startInitialCallBtn" class="btn btn-primary btn-sm">Start Call</button>
-            <button id="endCallBtn" class="btn btn-danger btn-sm" disabled>End Call</button>
-          </div>
+          <p id="taskMetaLine" class="meta-line"></p>
         </div>
-
-        <div id="transcriptFeed" class="transcript-feed"></div>
-
-        <!-- Simulator Curveball Bar -->
-        <div class="sim-bar">
-          <div class="sim-label">Interactive Callee Simulator (test edge cases without burning Twilio minutes):</div>
-          <div class="chip-row">
-            <button class="chip" data-sim="Welcome to Paws and Suds. Press 1 for billing, press 2 for appointments.">IVR Menu (Auto-DTMF)</button>
-            <button class="chip" data-sim="确认周四下午3点，接受大型犬，包含加价的总价一共75美元，提前24小时免费取消。">中文确认 (ZH)</button>
-            <button class="chip" data-sim="木曜日の午後3時で確定です。大型犬も大丈夫です。合計は75ドルです。24時間前までキャンセル無料です。">日本語確定 (JA)</button>
-            <button class="chip" data-sim="Confirmamos el jueves a las 3:00 PM, aceptamos perros grandes, total $75 todo incluido.">Español (ES)</button>
-            <button class="chip" data-sim="Confirmé jeudi à 15h, nous acceptons les grands chiens, total 75€ tout compris, annulation gratuite 24 heures avant.">Français (FR)</button>
-            <button class="chip" data-sim="Sure, we can confirm Thursday at 3:00 PM for your dog.">Confirm Thu 3pm</button>
-            <button class="chip" data-sim="Yes, we accept large dogs including 65 lb Golden Retrievers.">Accept Large Dog</button>
-            <button class="chip" data-sim="Our base price is $60, though the large dog surcharge depends on coat.">Base Price Only (Ambiguous)</button>
-            <button class="chip" data-sim="Confirmed total is $75 all-in including the large dog surcharge.">Confirm $75 Total</button>
-            <button class="chip" data-sim="Free cancellation with 24 hours notice, otherwise a $20 fee.">Confirm 24h Cancel</button>
-            <button class="chip" data-sim="Actually we need to push the slot 90 minutes later today.">Propose +90 min Shift</button>
-            <button class="chip chip-warn" data-hangup="completed">Busy / Hang Up Early</button>
-            <button class="chip chip-warn" data-hangup="no_answer">Simulate No Answer</button>
-          </div>
-          <form id="simForm" class="sim-input-row">
-            <input id="simInput" type="text" placeholder="Type what the restaurant/clinic says on the phone..." />
-            <button class="btn btn-secondary btn-sm" type="submit">Callee Speaks</button>
-          </form>
-        </div>
-
-        <!-- Private Whisper Command Queue -->
-        <div class="whisper-box">
-          <div class="whisper-head">
-            <h3>Private Whisper Command Queue</h3>
-            <span class="pill pill-emerald">Isolated from TTS</span>
-          </div>
-          <p class="hint">Write in your native language. Raw whisper text is never read verbatim to the callee.</p>
-          <div id="dynamicWhisperChips" class="chip-row"></div>
-          <form id="whisperForm" class="whisper-form">
-            <input id="whisperInput" type="text" placeholder="Type private whisper instruction..." />
-            <button class="btn btn-primary btn-sm" type="submit">Queue Whisper</button>
-            <button id="askRepeatBtn" class="btn btn-secondary btn-sm" type="button">Ask Repeat</button>
-            <button id="urgentStopBtn" class="btn btn-warn btn-sm" type="button">Stop Speaking</button>
-          </form>
-          <div id="whisperList" class="whisper-list"></div>
+        <div class="call-hero-right">
+          <span id="detectedLangBadge" class="pill pill-blue"></span>
+          <select id="switchLangSelect" class="lang-switch" title="Language"></select>
+          <button id="endCallBtn" class="btn btn-danger btn-sm" type="button" disabled></button>
         </div>
       </div>
 
-      <!-- Right Column: Accountability Audit + Follow-up + Short-Notice -->
-      <div class="right-stack">
-        <div class="card">
-          <div class="section-head">
-            <h2>Evidence-Backed Audit Table</h2>
-            <div class="audit-actions">
-              <span id="gapBadge" class="pill pill-amber">0 / 4 Confirmed</span>
-              <button id="exportReceiptBtn" class="btn btn-secondary btn-sm">Export .txt</button>
-              <button id="exportIcsBtn" class="btn btn-secondary btn-sm">Download .ics</button>
+      <div class="console-grid">
+        <!-- Left Column: Live Transcript + Private Whisper -->
+        <div class="left-stack">
+          <div class="card col-card">
+            <div class="section-head compact">
+              <h2 id="transcriptHeading"></h2>
+              <button id="askRepeatBtn" class="btn btn-secondary btn-sm" type="button"></button>
+            </div>
+            <div id="transcriptFeed" class="transcript-feed"></div>
+          </div>
+
+          <div class="card whisper-card">
+            <div class="section-head compact">
+              <h3 id="whisperHeading"></h3>
+              <span id="isolatedBadge" class="pill pill-emerald"></span>
+            </div>
+            <p id="whisperHint" class="hint"></p>
+            <div id="dynamicWhisperChips" class="chip-row"></div>
+            <form id="whisperForm" class="whisper-form">
+              <input id="whisperInput" type="text" />
+              <button id="whisperSubmitBtn" class="btn btn-primary btn-sm" type="submit"></button>
+              <button id="urgentStopBtn" class="btn btn-warn btn-sm" type="button"></button>
+            </form>
+            <div id="whisperList" class="whisper-list"></div>
+          </div>
+
+          <details id="simDrawer" class="drawer">
+            <summary id="simDrawerSummary"></summary>
+            <div class="drawer-body">
+              <div class="sim-top-actions">
+                <button id="startInitialCallBtn" class="btn btn-primary btn-sm" type="button"></button>
+                <span id="simTipText" class="hint"></span>
+              </div>
+              <div class="chip-row">
+                <button class="chip" type="button" data-sim="确认周四下午3点，接受大型犬，包含加价的总价一共75美元，提前24小时免费取消。">中文完整确认</button>
+                <button class="chip" type="button" data-sim="Sure, we can confirm Thursday at 3:00 PM, accept 65 lb Golden Retrievers, $75 all-in total, free cancellation with 24 hours notice.">English Confirm</button>
+                <button class="chip" type="button" data-sim="Welcome to Paws and Suds. Press 1 for billing, press 2 for appointments.">IVR Auto-DTMF</button>
+                <button class="chip" type="button" data-sim="木曜日の午後3時で確定です。大型犬も大丈夫です。合計は75ドルです。24時間前までキャンセル無料です。">日本語確定</button>
+                <button class="chip" type="button" data-sim="Confirmamos el jueves a las 3:00 PM, aceptamos perros grandes, total $75 todo incluido.">Español</button>
+                <button class="chip" type="button" data-sim="Our base price is $60, though the large dog surcharge depends on coat.">Ambiguous Price</button>
+                <button class="chip chip-warn" type="button" data-hangup="completed">Hang Up Early</button>
+                <button class="chip chip-warn" type="button" data-hangup="no_answer">No Answer</button>
+              </div>
+              <form id="simForm" class="sim-input-row">
+                <input id="simInput" type="text" />
+                <button id="simSendBtn" class="btn btn-secondary btn-sm" type="submit"></button>
+              </form>
+            </div>
+          </details>
+        </div>
+
+        <!-- Right Column: Audit Checklist + Follow-up + More Tools -->
+        <div class="right-stack">
+          <div class="card">
+            <div class="section-head">
+              <h2 id="auditHeading"></h2>
+              <div class="audit-actions">
+                <span id="gapBadge" class="pill pill-amber">0 / 4</span>
+                <button id="exportReceiptBtn" class="btn btn-secondary btn-sm" type="button">.txt</button>
+                <button id="exportIcsBtn" class="btn btn-secondary btn-sm" type="button">.ics</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th id="thItem"></th>
+                    <th id="thStatus"></th>
+                    <th id="thEvidence"></th>
+                  </tr>
+                </thead>
+                <tbody id="slotTableBody"></tbody>
+              </table>
             </div>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Checklist Item</th>
-                  <th>Status</th>
-                  <th>Callee Evidence &amp; Quote</th>
-                </tr>
-              </thead>
-              <tbody id="slotTableBody"></tbody>
-            </table>
-          </div>
-        </div>
 
-        <div class="card">
-          <div class="section-head">
-            <h2>Scoped Follow-up (Gap Recovery)</h2>
-            <span class="pill pill-muted">Never alters confirmed items</span>
+          <div id="followupCard" class="card followup-card">
+            <div class="section-head compact">
+              <h3 id="followupHeading"></h3>
+              <span id="followupPill" class="pill pill-muted"></span>
+            </div>
+            <p id="followupSummary" class="body-copy"></p>
+            <div id="followupQuoteBox" class="quote-box hidden"></div>
+            <div class="card-actions">
+              <button id="followupBtn" class="btn btn-primary btn-sm" type="button" disabled></button>
+            </div>
           </div>
-          <p id="followupSummary" class="body-copy"></p>
-          <div id="followupQuoteBox" class="quote-box hidden"></div>
-          <div class="card-actions">
-            <button id="followupBtn" class="btn btn-primary btn-sm" disabled>1-Click Scoped Follow-up</button>
-          </div>
-        </div>
 
-        <div class="card">
-          <div class="section-head">
-            <h2>Short-Notice Re-Confirmation</h2>
-            <span id="shortNoticeBadge" class="pill pill-muted">Not Scheduled</span>
-          </div>
-          <p id="shortNoticeSummary" class="body-copy">
-            Prevents stale bookings. Shifts beyond your authorized limit wait for your approval; unanswered calls always remain unverified.
-          </p>
-          <div class="card-actions">
-            <button id="scheduleShortNoticeBtn" class="btn btn-secondary btn-sm">Schedule DO Alarm (5s demo)</button>
-            <button id="triggerShortNoticeNowBtn" class="btn btn-primary btn-sm">Run Check Now</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="section-head">
-            <h2>Call Legs &amp; Idempotency Log</h2>
-          </div>
-          <div id="callLegsList" class="legs-list"></div>
+          <details id="moreToolsDrawer" class="drawer">
+            <summary id="moreToolsSummary"></summary>
+            <div class="drawer-body stack-sm">
+              <div class="subpanel">
+                <div class="section-head compact">
+                  <h4 id="shortNoticeHeading"></h4>
+                  <span id="shortNoticeBadge" class="pill pill-muted"></span>
+                </div>
+                <p id="shortNoticeSummary" class="body-copy"></p>
+                <div class="card-actions">
+                  <button id="scheduleShortNoticeBtn" class="btn btn-secondary btn-sm" type="button"></button>
+                  <button id="triggerShortNoticeNowBtn" class="btn btn-primary btn-sm" type="button"></button>
+                </div>
+              </div>
+              <div class="subpanel">
+                <h4 id="legsHeading"></h4>
+                <div id="callLegsList" class="legs-list"></div>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
     </section>

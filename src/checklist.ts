@@ -804,3 +804,94 @@ export function buildDynamicQuickWhispers(
     { label: "Thank and close", text: "Everything is confirmed. Thank them politely and end the call." },
   ];
 }
+
+const REPORTED_LANG_MAP: Record<string, string> = {
+  en: "en-US",
+  "en-us": "en-US",
+  "en-gb": "en-US",
+  zh: "zh-CN",
+  "zh-cn": "zh-CN",
+  "zh-hans": "zh-CN",
+  "zh-sg": "zh-CN",
+  "zh-tw": "zh-TW",
+  "zh-hk": "zh-TW",
+  "zh-hant": "zh-TW",
+  ja: "ja-JP",
+  "ja-jp": "ja-JP",
+  ko: "ko-KR",
+  "ko-kr": "ko-KR",
+  es: "es-US",
+  "es-us": "es-US",
+  "es-es": "es-US",
+  "es-mx": "es-US",
+  fr: "fr-FR",
+  "fr-fr": "fr-FR",
+  de: "de-DE",
+  "de-de": "de-DE",
+  it: "it-IT",
+  "it-it": "it-IT",
+  pt: "pt-BR",
+  "pt-br": "pt-BR",
+  hi: "hi-IN",
+  "hi-in": "hi-IN",
+  vi: "vi-VN",
+  "vi-vn": "vi-VN",
+};
+
+/**
+ * Detects spoken language from Twilio's reported BCP-47 tag and deterministic
+ * script/lexical cues. Returns null for short ambiguous utterances (for example "OK").
+ */
+export function detectSpokenLanguage(text: string, reportedLang?: string): string | null {
+  if (reportedLang) {
+    const key = reportedLang.trim().toLowerCase();
+    const direct = REPORTED_LANG_MAP[key];
+    if (direct && key !== "multi") return direct;
+    const prefix = key.split("-")[0];
+    if (prefix && prefix !== "multi" && REPORTED_LANG_MAP[prefix]) {
+      return REPORTED_LANG_MAP[prefix];
+    }
+  }
+
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  if (/[\u3040-\u30ff]/.test(trimmed)) return "ja-JP";
+  if (/[\uac00-\ud7af]/.test(trimmed)) return "ko-KR";
+  if (/[\u0900-\u097f]/.test(trimmed)) return "hi-IN";
+  if (/[\u4e00-\u9fff]/.test(trimmed)) {
+    const tradMatches = trimmed.match(/[這預約價格時間請問嗎確認費用週點號撥]/g) ?? [];
+    return tradMatches.length >= 2 ? "zh-TW" : "zh-CN";
+  }
+  if (/[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(trimmed)) {
+    return "vi-VN";
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (/\b(hola|gracias|confirmamos|podr[ií]a|buenas|cita|jueves|viernes|d[oó]lares|todo incluido)\b/.test(lower)) {
+    return "es-US";
+  }
+  if (/\b(bonjour|merci|confirm[eé]|nous|acceptons|rendez-vous|jeudi|heures|annulation|gratuite)\b/.test(lower)) {
+    return "fr-FR";
+  }
+  if (/\b(guten tag|danke|best[aä]tigen|termin|stornierung|donnerstag|stunden|gro[ßs]e hunde)\b/.test(lower)) {
+    return "de-DE";
+  }
+  if (/\b(ciao|salve|grazie|confermare|appuntamento|cancellazione|gioved[iì]|tutto incluso)\b/.test(lower)) {
+    return "it-IT";
+  }
+  if (/\b(ol[aá]|obrigad[oa]|confirmar|hor[aá]rio|cancelamento|quinta-feira|cachorro)\b/.test(lower)) {
+    return "pt-BR";
+  }
+
+  const asciiLetters = (trimmed.match(/[A-Za-z]/g) ?? []).length;
+  const wordCount = (trimmed.match(/[A-Za-z]{2,}/g) ?? []).length;
+  if (
+    wordCount >= 2 &&
+    asciiLetters / Math.max(1, trimmed.replace(/\s+/g, "").length) > 0.6
+  ) {
+    return "en-US";
+  }
+
+  return null;
+}

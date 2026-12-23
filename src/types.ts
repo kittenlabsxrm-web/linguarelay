@@ -110,6 +110,7 @@ export interface TaskCard {
   presetId: string;
   nativeLanguage: string;
   targetLanguage: string;
+  autoDetectLanguage?: boolean;
   requesterName: string;
   pairingPin: string;
   budgetCapUsd: number | null;
@@ -168,6 +169,7 @@ export interface TwilioRelayMessage {
   from?: string;
   to?: string;
   voicePrompt?: string;
+  lang?: string;
   last?: boolean;
   utteranceUntilInterrupt?: string;
   digit?: string;

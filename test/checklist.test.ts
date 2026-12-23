@@ -9,6 +9,7 @@ import {
   consumePendingWhisper,
   createPresetSlots,
   detectIvrMenuChoice,
+  detectSpokenLanguage,
   enqueueWhisper,
   evaluateShortNoticeOutcome,
   isTurnCurrent,
@@ -343,4 +344,15 @@ test("multilingual hedge patterns catch Japanese, Spanish, and Korean uncertaint
     NOW
   );
   assert.equal(computeGapSummary(viConfirmed).confirmed, 4);
+});
+
+test("detectSpokenLanguage identifies major scripts and ignores short ambiguous noise", () => {
+  assert.equal(detectSpokenLanguage("你好，周四下午可以"), "zh-CN");
+  assert.equal(detectSpokenLanguage("Sure, we can confirm Thursday at 2 PM"), "en-US");
+  assert.equal(detectSpokenLanguage("木曜日の午後3時で確定です"), "ja-JP");
+  assert.equal(detectSpokenLanguage("목요일 오후 3시 가능합니다"), "ko-KR");
+  assert.equal(detectSpokenLanguage("Hola, confirmamos el jueves a las 3 PM"), "es-US");
+  assert.equal(detectSpokenLanguage("Xác nhận thứ năm lúc 3 giờ"), "vi-VN");
+  assert.equal(detectSpokenLanguage("OK"), null);
+  assert.equal(detectSpokenLanguage("anything", "ja"), "ja-JP");
 });

@@ -9,6 +9,7 @@ import {
   createCustomSlot,
   createPresetSlots,
   detectIvrMenuChoice,
+  detectSpokenLanguage,
   enqueueWhisper,
   evaluateShortNoticeOutcome,
   extractDeterministicCandidates,
@@ -244,14 +245,27 @@ export class TaskSessionDO extends DurableObject<Env> {
   }): Promise<TaskSnapshot> {
     const now = new Date().toISOString();
     const preset = TASK_PRESETS.find((p) => p.id === input.presetId) ?? TASK_PRESETS[0];
+    const nativeLanguage = input.nativeLanguage || "zh-CN";
+    const requestedTarget = (input.targetLanguage || "auto").trim();
+    const autoDetectLanguage =
+      requestedTarget === "auto" || !SUPPORTED_LANGUAGE_CODES.has(requestedTarget);
+    // Deepgram Nova-3 "multi" does not cover Mandarin, so bootstrap Chinese users on their
+    // native Mandarin model while keeping auto-switching armed for English/other replies.
+    const bootstrapTarget = autoDetectLanguage
+      ? nativeLanguage === "zh-CN" || nativeLanguage === "zh-TW"
+        ? nativeLanguage
+        : "en-US"
+      : requestedTarget;
+
     const task: TaskCard = {
       id: input.id,
       title: input.title?.trim() || preset.title,
       businessName: input.businessName?.trim() || preset.businessName,
       targetPhone: input.targetPhone?.trim() || "+14155550199",
       presetId: preset.id,
-      nativeLanguage: input.nativeLanguage || "zh-CN",
-      targetLanguage: input.targetLanguage || "en-US",
+      nativeLanguage,
+      targetLanguage: bootstrapTarget,
+      autoDetectLanguage,
       requesterName: input.requesterName?.trim() || "Alex",
       pairingPin: input.pairingPin,
       budgetCapUsd: input.budgetCapUsd ?? preset.budgetCapUsd,
@@ -410,7 +424,7 @@ export class TaskSessionDO extends DurableObject<Env> {
       const fullPrompt = this.pendingVoicePrompt;
       this.pendingVoicePrompt = "";
       if (fullPrompt) {
-        await this.processCalleeUtterance(fullPrompt, "twilio");
+        await this.processCalleeUtterance(fullPrompt, "twilio", msg.lang);
       }
       return;
     }
@@ -655,7 +669,8 @@ export class TaskSessionDO extends DurableObject<Env> {
 
   async processCalleeUtterance(
     calleeText: string,
-    channel: "simulator" | "twilio" = "simulator"
+    channel: "simulator" | "twilio" = "simulator",
+    reportedLang?: string
   ): Promise<TaskSnapshot> {
     const task = this.readTask();
     if (!task) throw new Error("Task not initialized");
@@ -665,6 +680,33 @@ export class TaskSessionDO extends DurableObject<Env> {
     const activeLeg = legs.find((l) => l.id === legId);
     const purpose: CallPurpose = activeLeg?.purpose ?? "initial";
     const turnStarted = task.turnVersion;
+
+    if (task.autoDetectLanguage) {
+      const detected = detectSpokenLanguage(calleeText, reportedLang);
+      if (detected && detected !== task.targetLanguage) {
+        task.targetLanguage = detected;
+        task.updatedAt = now;
+        this.writeTask(task);
+        if (channel === "twilio") {
+          this.sendToTwilio({
+            type: "language",
+            ttsLanguage: detected,
+            transcriptionLanguage: detected,
+          });
+        }
+        this.appendTranscript({
+          id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+          callLegId: legId,
+          speaker: "system",
+          originalText: `Auto-detected language: ${detected}`,
+          originalLanguage: "en-US",
+          translatedText: null,
+          translatedLanguage: null,
+          turnVersion: turnStarted,
+          timestamp: now,
+        });
+      }
+    }
 
     const calleeEntryId = `tr_${crypto.randomUUID().slice(0, 8)}`;
     this.appendTranscript({
@@ -936,16 +978,43 @@ export class TaskSessionDO extends DurableObject<Env> {
   async switchTargetLanguage(newLanguage: string): Promise<TaskSnapshot> {
     const task = this.readTask();
     if (!task) throw new Error("Task not initialized");
+    const now = new Date().toISOString();
+    const prev = task.targetLanguage;
+
+    if (newLanguage === "auto") {
+      task.autoDetectLanguage = true;
+      task.updatedAt = now;
+      this.writeTask(task);
+      this.appendTranscript({
+        id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+        callLegId: task.activeCallLegId ?? "system",
+        speaker: "system",
+        originalText: "Auto language detection re-enabled.",
+        originalLanguage: "en-US",
+        translatedText: null,
+        translatedLanguage: null,
+        turnVersion: task.turnVersion,
+        timestamp: now,
+      });
+      const snap = this.buildSnapshot();
+      this.broadcastUi({ type: "snapshot", snapshot: snap });
+      return snap;
+    }
+
     if (!SUPPORTED_LANGUAGE_CODES.has(newLanguage)) {
       throw new Error(`Unsupported targetLanguage: ${newLanguage}`);
     }
-    const now = new Date().toISOString();
-    const prev = task.targetLanguage;
+    task.autoDetectLanguage = false;
     task.targetLanguage = newLanguage;
     task.updatedAt = now;
     this.writeTask(task);
 
     const { voice } = getVoiceForLanguage(newLanguage);
+    this.sendToTwilio({
+      type: "language",
+      ttsLanguage: newLanguage,
+      transcriptionLanguage: newLanguage,
+    });
     this.sendToTwilio({ type: "config", language: newLanguage, voice });
 
     this.appendTranscript({

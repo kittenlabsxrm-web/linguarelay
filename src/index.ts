@@ -5,6 +5,7 @@ import {
   buildDynamicHints,
   buildInboundPinGatherTwiml,
   buildLocalizedGreeting,
+  NOVA3_LANGUAGES,
   verifyTwilioSignature,
 } from "./twilio";
 import type { ChecklistSlot, Env, WhisperPriority } from "./types";
@@ -128,6 +129,7 @@ export default {
       const snap = (await stub.getSnapshot()) as {
         task: {
           targetLanguage: string;
+          autoDetectLanguage?: boolean;
           requesterName: string;
           title: string;
           businessName: string;
@@ -161,6 +163,9 @@ export default {
         language: snap.task.targetLanguage,
         welcomeGreeting,
         recordingStatusCallbackUrl,
+        codeSwitchMulti: Boolean(
+          snap.task.autoDetectLanguage && NOVA3_LANGUAGES.has(snap.task.targetLanguage)
+        ),
         hints: buildDynamicHints({
           language: snap.task.targetLanguage,
           businessName: snap.task.businessName,
@@ -200,6 +205,7 @@ export default {
       const snap = (await stub.getSnapshot()) as {
         task: {
           targetLanguage: string;
+          autoDetectLanguage?: boolean;
           requesterName: string;
           title: string;
           businessName: string;
@@ -222,6 +228,7 @@ export default {
         language: lang,
         welcomeGreeting: buildLocalizedGreeting(lang, requester, title, "initial"),
         recordingStatusCallbackUrl,
+        codeSwitchMulti: Boolean(snap?.task.autoDetectLanguage && NOVA3_LANGUAGES.has(lang)),
         hints: buildDynamicHints({
           language: lang,
           businessName: snap?.task.businessName,
