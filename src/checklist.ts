@@ -194,7 +194,7 @@ const HEDGE_PATTERNS = [
   /\b(forse|probabilmente|circa|prezzo base|dipende|supplemento|non sono sicuro)\b/i,
   /\b(talvez|provavelmente|aproximadamente|preço base|depende|adicional|não tenho certeza)\b/i,
   /(शायद|लगभग|मूल कीमत|अतिरिक्त शुल्क|निर्भर|पक्का नहीं)/,
-  /(có thể|khoảng|giá cơ bản|tùy thuộc|phụ phí|chưa chắc)/i,
+  /(có thể|khoảng|giá cơ bản|tùy thuộc|chưa chắc)/i,
 ];
 
 const CONFIRM_PATTERNS = [

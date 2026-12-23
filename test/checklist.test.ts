@@ -335,4 +335,12 @@ test("multilingual hedge patterns catch Japanese, Spanish, and Korean uncertaint
     }).status,
     "ambiguous"
   );
+  const viConfirmed = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "Xác nhận thứ năm lúc 3 giờ chiều, chấp nhận chó lớn, tổng cộng 75 đô bao gồm phụ phí, hủy miễn phí trước 24 giờ.",
+    "leg_vi",
+    NOW
+  );
+  assert.equal(computeGapSummary(viConfirmed).confirmed, 4);
 });
