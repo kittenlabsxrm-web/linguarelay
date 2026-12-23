@@ -275,7 +275,7 @@ export async function extractHybridSlotCandidates(
         },
       ],
     },
-    2200
+    4500
   );
 
   if (!resp) return deterministic;

@@ -308,15 +308,15 @@ export function extractDeterministicCandidates(
   const hasNegativeSignal = NEGATIVE_PATTERNS.some((re) => re.test(text));
 
   for (const slot of slots) {
-    // Appointment time / slot matching
+    // Appointment time / slot matching (EN / ZH / JA / ES / KO)
     if (
       slot.kind === "time" &&
-      /(monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}(:\d{2})?\s?(am|pm)|same[- ]day|shift|delay|later|push)/i.test(
+      /(monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}(:\d{2})?\s?(am|pm)|same[- ]day|shift|delay|later|push|周[一二三四五六日天]|星期[一二三四五六日天]|上午|下午|\d{1,2}\s?点|[月火水木金土日]曜|午前|午後|\d{1,2}\s?時|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|월요일|화요일|수요일|목요일|금요일|토요일|일요일|오전|오후|\d{1,2}\s?시)/i.test(
         text
       )
     ) {
       const timeMatch = text.match(
-        /((monday|tuesday|wednesday|thursday|friday|saturday|sunday)[^.,;!?]{0,24})|(\d{1,2}(:\d{2})?\s?(am|pm))/i
+        /((monday|tuesday|wednesday|thursday|friday|saturday|sunday)[^.,;!?]{0,24})|(\d{1,2}(:\d{2})?\s?(am|pm))|([月火水木金土日]曜[^。、,.]{0,12})|(周[一二三四五六日天][^，。,]{0,10})|((lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)[^.,;!?]{0,24})|([월화수목금토일]요일[^.,;!?]{0,12})/i
       );
       const value = timeMatch ? timeMatch[0].trim() : text.slice(0, 48);
       candidates.push({
@@ -324,27 +324,34 @@ export function extractDeterministicCandidates(
         speaker: "callee",
         quote: text,
         extractedValue: value,
-        hedged: hedged || (!hasConfirmSignal && /(maybe|probably|might|around|should)/i.test(text)),
-        explicitlyConfirmed: !hedged && (hasConfirmSignal || /\bat\s+\d{1,2}(:\d{2})?\s?(am|pm)\b/i.test(text)),
+        hedged: hedged || (!hasConfirmSignal && /(maybe|probably|might|around|should|たぶん|可能|大概|tal vez|아마)/i.test(text)),
+        explicitlyConfirmed:
+          !hedged &&
+          (hasConfirmSignal || /\bat\s+\d{1,2}(:\d{2})?\s?(am|pm)\b/i.test(text)),
         timestamp,
         callLegId,
       });
     }
 
-    // Price matching (ignore cancellation / reschedule / no-show fee sentences unless total/quote is explicitly stated)
+    // Price matching (EN / ZH / JA / ES / KO; ignore cancellation fee-only sentences)
     const isCancellationFeeOnly =
-      /\b(cancel(?:lation)?|reschedule|no[- ]show)\b/i.test(text) &&
-      !/\b(total|all[- ]in|base price|quote|starting at)\b/i.test(text);
+      /(cancel(?:lation)?|reschedule|no[- ]show|取消|改期|キャンセル|cancelaci[oó]n|취소)/i.test(text) &&
+      !/(total|all[- ]in|base price|quote|starting at|总价|总共|基础价|合計|総額|基本料金|precio base|todo incluido|총액|기본 요금)/i.test(
+        text
+      );
     if (
       slot.kind === "price" &&
       !isCancellationFeeOnly &&
-      /(\$\s?\d+|\d+\s?(dollars?|usd)|base price|total|quote|surcharge)/i.test(text)
+      /(\$\s?\d+|\d+\s?(dollars?|usd|ドル|円|美元|元|d[oó]lares|달러|원)|base price|total|quote|surcharge|总价|总共|基础价|加价|合計|総額|基本料金|追加料金|precio base|todo incluido|총액|기본 요금|추가 요금)/i.test(
+        text
+      )
     ) {
-      const priceMatch = text.match(/\$\s?\d+(?:\.\d{2})?/);
-      const explicitAllIn = /\b(all[- ]in|including|includes)\b/i.test(text);
+      const priceMatch = text.match(/(\$\s?\d+(?:\.\d{2})?)|(\d+\s?(?:ドル|円|美元|d[oó]lares|달러|원))/i);
+      const explicitAllIn = /(all[- ]in|including|includes|包含|共|合計|税込|todo incluido|포함|총액)/i.test(text);
       const isBaseOnly =
-        /(base price|starting at|before|plus|extra|depends)/i.test(text) ||
-        (/surcharge/i.test(text) && !explicitAllIn);
+        /(base price|starting at|before|plus|extra|depends|基础价|起步价|另外算|看情况|基本料金|別途|毛質によ|precio base|depende|m[aá]s cargo|기본 요금|추가 요금|달라질 수)/i.test(
+          text
+        ) || (/(surcharge|追加料金|加价)/i.test(text) && !explicitAllIn);
       const value = priceMatch
         ? isBaseOnly
           ? `Base ${priceMatch[0]} (surcharge unclear)`
@@ -362,15 +369,17 @@ export function extractDeterministicCandidates(
       });
     }
 
-    // Boolean acceptance (ignore pure pricing/surcharge mentions that do not address acceptance)
+    // Boolean acceptance (EN / ZH / JA / ES / KO; ignore pure pricing/surcharge mentions)
     const isBooleanAcceptanceContext =
-      /(accept|allow|take|welcome|refuse|decline|don't accept|do not accept|no large dogs|cannot do|can't do|indoor|quiet|away from the bar|patio|available|reserved)/i.test(
+      /(accept|allow|take|welcome|refuse|decline|don't accept|do not accept|no large dogs|cannot do|can't do|indoor|quiet|away from the bar|patio|available|reserved|接受|可以|没问题|不接受|大丈夫|可能|対応|ok|aceptamos|permitimos|가능|받습니다)/i.test(
         text
       );
     if (
       slot.kind === "boolean" &&
       isBooleanAcceptanceContext &&
-      /(large dog|golden|65\s?lb|big dog|indoor|quiet|away from the bar|patio|table)/i.test(text)
+      /(large dog|golden|65\s?lb|big dog|indoor|quiet|away from the bar|patio|table|大型犬|金毛|室内|安静|大きい犬|perros? grandes?|interior|대형견|실내)/i.test(
+        text
+      )
     ) {
       const value = hasNegativeSignal
         ? "Not available / declined"
@@ -389,15 +398,15 @@ export function extractDeterministicCandidates(
       });
     }
 
-    // Policy (cancellation, allergy, reschedule)
+    // Policy (EN / ZH / JA / ES / KO)
     if (
       slot.kind === "policy" &&
-      /(cancel|reschedule|no[- ]show|notice|fee|grace period|allergy|peanut|nut[- ]free|24[- ]hour|48[- ]hour)/i.test(
+      /(cancel|reschedule|no[- ]show|notice|fee|grace period|allergy|peanut|nut[- ]free|24[- ]hour|48[- ]hour|取消|改期|违约金|小时前|过敏|キャンセル|無料|時間前|アレルギー|cancelaci[oó]n|aviso|horas|취소|위약금|시간)/i.test(
         text
       )
     ) {
       const isPolicyClear =
-        /(24[- ]hour|48[- ]hour|12[- ]hour|no fee|free cancellation|\$\d+\s?fee|cannot guarantee|nut[- ]free|separate prep)/i.test(
+        /(24[- ]hour|48[- ]hour|12[- ]hour|no fee|free cancellation|\$\d+\s?fee|cannot guarantee|nut[- ]free|separate prep|免费取消|24小时|48小时|キャンセル無料|24時間|48時間|無料|cancelaci[oó]n gratis|24 horas|무료 취소|24시간)/i.test(
           text
         );
       const value = isPolicyClear ? text.slice(0, 72) : "Policy mentioned without clear terms";

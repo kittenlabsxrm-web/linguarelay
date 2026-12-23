@@ -276,7 +276,8 @@ test("multilingual hedge patterns catch Japanese, Spanish, and Korean uncertaint
     "leg_ja",
     NOW
   );
-  assert.equal(jaHedged.find((s) => s.key === "total_price")?.status, "unasked");
+  assert.equal(jaHedged.find((s) => s.key === "total_price")?.status, "ambiguous");
+  assert.equal(jaHedged.find((s) => s.key === "large_dog_accepted")?.status, "unasked");
   // Direct applyEvidenceToSlot check for hedged JA/ES/KO wording
   const base = slots[2];
   assert.equal(
