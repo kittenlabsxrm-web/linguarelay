@@ -27,5 +27,8 @@
     "traces": {
       "enabled": true
     }
+  },
+  "vars": {
+    "ENABLE_CALL_RECORDING": "true"
   }
 }

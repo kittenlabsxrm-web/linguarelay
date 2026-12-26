@@ -100,9 +100,13 @@ test("STT config routes Nova-3 vs Nova-2, omits hints on non-English calls, and 
   assert.equal(ja.speechModel, "nova-2-general");
   assert.equal(ja.transcriptionLanguage, "ja-JP");
   const zh = getSttConfigForLanguage("zh-CN", true);
-  assert.equal(zh.transcriptionProvider, "deepgram");
-  assert.equal(zh.speechModel, "nova-2-general");
+  assert.equal(zh.transcriptionProvider, "google");
+  assert.equal(zh.speechModel, "long");
   assert.equal(zh.transcriptionLanguage, "zh-CN");
+  const zhTw = getSttConfigForLanguage("zh-TW", true);
+  assert.equal(zhTw.transcriptionProvider, "google");
+  assert.equal(zhTw.speechModel, "long");
+  assert.equal(zhTw.transcriptionLanguage, "zh-TW");
 
   const hints = buildDynamicHints({
     businessName: "Paws & Suds",

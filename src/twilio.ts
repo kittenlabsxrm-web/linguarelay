@@ -231,6 +231,16 @@ export function getSttConfigForLanguage(
   transcriptionLanguage: string;
   ttsLanguage: string;
 } {
+  // Deepgram nova-2-general drops/stalls Mandarin telephony audio, so route Chinese
+  // locales to Google Cloud STT "long" (with zero hints) for reliable recognition.
+  if (language === "zh-CN" || language === "zh-TW") {
+    return {
+      transcriptionProvider: "google",
+      speechModel: "long",
+      transcriptionLanguage: language,
+      ttsLanguage: language,
+    };
+  }
   const useNova3 = NOVA3_LANGUAGES.has(language);
   return {
     transcriptionProvider: "deepgram",
