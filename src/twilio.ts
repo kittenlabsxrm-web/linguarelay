@@ -9,33 +9,13 @@ function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-export function getVoiceForLanguage(language: string): { ttsProvider: string; voice: string } {
-  switch (language) {
-    case "zh-CN":
-      return { ttsProvider: "Google", voice: "cmn-CN-Chirp3-HD-Aoede" };
-    case "zh-TW":
-      return { ttsProvider: "Google", voice: "cmn-TW-Wavenet-A" };
-    case "ja-JP":
-      return { ttsProvider: "Google", voice: "ja-JP-Chirp3-HD-Kore" };
-    case "ko-KR":
-      return { ttsProvider: "Google", voice: "ko-KR-Chirp3-HD-Aoede" };
-    case "es-US":
-      return { ttsProvider: "Google", voice: "es-US-Chirp3-HD-Aoede" };
-    case "fr-FR":
-      return { ttsProvider: "Google", voice: "fr-FR-Chirp3-HD-Aoede" };
-    case "de-DE":
-      return { ttsProvider: "Google", voice: "de-DE-Chirp3-HD-Aoede" };
-    case "it-IT":
-      return { ttsProvider: "Google", voice: "it-IT-Chirp3-HD-Aoede" };
-    case "pt-BR":
-      return { ttsProvider: "Google", voice: "pt-BR-Chirp3-HD-Aoede" };
-    case "hi-IN":
-      return { ttsProvider: "Google", voice: "hi-IN-Chirp3-HD-Aoede" };
-    case "vi-VN":
-      return { ttsProvider: "Google", voice: "vi-VN-Chirp3-HD-Aoede" };
-    default:
-      return { ttsProvider: "Google", voice: "en-US-Chirp3-HD-Aoede" };
-  }
+export function getVoiceForLanguage(_language: string): { ttsProvider: string; voice: string } {
+  // Twilio's built-in ElevenLabs Flash v2.5 (~75ms latency, multilingual across all 12 locales,
+  // zero external API key required).
+  return {
+    ttsProvider: "ElevenLabs",
+    voice: "21m00Tcm4TlvDq8ikWAM-flash_v2_5",
+  };
 }
 
 const PRESET_TITLE_LOCALIZATIONS: Record<string, Record<string, string>> = {
@@ -104,7 +84,7 @@ export function buildLocalizedGreeting(
       if (purpose === "short_notice") {
         return `你好，我是帮${requesterName}打电话的AI助手，想确认下原定时间还行不行？`;
       }
-      return `你好，我是帮${requesterName}打电话的AI助手，想确认一下${localTitle}，通话会录音并转成文字记录。现在方便聊一两句吗？`;
+      return `你好，我是帮${requesterName}打电话的AI助手，想确认下${localTitle}，现在方便吗？`;
 
     case "zh-TW":
       if (purpose === "followup") {
@@ -203,7 +183,7 @@ export function buildLocalizedGreeting(
       if (purpose === "short_notice") {
         return `Hey there, I'm an AI assistant calling for ${requesterName} just to double-check we're still good for the appointment?`;
       }
-      return `Hi there! I'm an AI assistant calling for ${requesterName} about ${localTitle}, just letting you know this call is recorded and transcribed. Got a quick minute?`;
+      return `Hi! I'm an AI assistant calling for ${requesterName} about ${localTitle}. Got a quick minute?`;
   }
 }
 
@@ -341,11 +321,11 @@ ${recordingBlock}  <Connect action="${escapeXml(opts.actionUrl)}">
       speechModel="${escapeXml(stt.speechModel)}"
       transcriptionLanguage="${escapeXml(stt.transcriptionLanguage)}"
       language="${escapeXml(opts.language)}"${hintsAttr}
+      welcomeGreetingInterruptible="any"
       interruptible="any"
       preemptible="true"
-      turnDetection="true"
-      turnMinSilence="550"
-      speechTimeout="1500">
+      turnDetection="false"
+      speechTimeout="700">
 ${params}
     </ConversationRelay>
   </Connect>

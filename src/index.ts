@@ -156,7 +156,10 @@ export default {
         task?: { activeCallLegId?: string | null };
       };
       const pairedLegId = pairedSnap?.task?.activeCallLegId || "paired";
-      const recordingStatusCallbackUrl = `${url.origin}/twilio/recording?taskId=${encodeURIComponent(taskId)}&legId=${encodeURIComponent(pairedLegId)}`;
+      const recordingStatusCallbackUrl =
+        env.ENABLE_CALL_RECORDING === "true"
+          ? `${url.origin}/twilio/recording?taskId=${encodeURIComponent(taskId)}&legId=${encodeURIComponent(pairedLegId)}`
+          : undefined;
       const twiml = buildConversationRelayTwiml({
         wsUrl,
         actionUrl,
@@ -221,7 +224,10 @@ export default {
       const wsUrl = `${wsScheme}//${url.host}/ws/twilio/${encodeURIComponent(taskId)}`;
       const actionUrl = `${url.origin}/twilio/status?taskId=${encodeURIComponent(taskId)}&legId=${encodeURIComponent(legId)}`;
 
-      const recordingStatusCallbackUrl = `${url.origin}/twilio/recording?taskId=${encodeURIComponent(taskId)}&legId=${encodeURIComponent(legId)}`;
+      const recordingStatusCallbackUrl =
+        env.ENABLE_CALL_RECORDING === "true"
+          ? `${url.origin}/twilio/recording?taskId=${encodeURIComponent(taskId)}&legId=${encodeURIComponent(legId)}`
+          : undefined;
       const twiml = buildConversationRelayTwiml({
         wsUrl,
         actionUrl,

@@ -374,6 +374,33 @@ export class TaskSessionDO extends DurableObject<Env> {
     const task = this.readTask();
     if (!task) return;
 
+    console.log(
+      "TWILIO_WS_MSG",
+      JSON.stringify({
+        type: msg.type,
+        last: msg.last,
+        lang: msg.lang,
+        prompt: msg.voicePrompt?.slice(0, 80),
+        desc: msg.description,
+      })
+    );
+
+    if (msg.type === "error") {
+      this.appendTranscript({
+        id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+        callLegId: task.activeCallLegId ?? "call_default",
+        speaker: "system",
+        originalText: `Twilio WS error: ${msg.description ?? "unknown error"}`,
+        originalLanguage: "en-US",
+        translatedText: null,
+        translatedLanguage: null,
+        turnVersion: task.turnVersion,
+        timestamp: new Date().toISOString(),
+      });
+      this.broadcastUi({ type: "snapshot", snapshot: this.buildSnapshot() });
+      return;
+    }
+
     if (msg.type === "setup") {
       this.pendingVoicePrompt = "";
       const legId = task.activeCallLegId;

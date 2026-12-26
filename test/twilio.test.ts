@@ -23,11 +23,12 @@ test("buildConversationRelayTwiml emits valid ConversationRelay XML with disclos
     customParameters: { taskId: "task_1" },
   });
   assert.match(xml, /<ConversationRelay/);
+  assert.match(xml, /welcomeGreetingInterruptible="any"/);
   assert.match(xml, /interruptible="any"/);
-  assert.match(xml, /turnMinSilence="550"/);
-  assert.match(xml, /speechTimeout="1500"/);
-  assert.match(xml, /ttsProvider="Google"/);
-  assert.match(xml, /en-US-Chirp3-HD-Aoede/);
+  assert.match(xml, /turnDetection="false"/);
+  assert.match(xml, /speechTimeout="700"/);
+  assert.match(xml, /ttsProvider="ElevenLabs"/);
+  assert.match(xml, /21m00Tcm4TlvDq8ikWAM-flash_v2_5/);
   assert.match(xml, /AI assistant/);
   assert.match(xml, /<Parameter name="taskId" value="task_1" \/>/);
 });
@@ -124,18 +125,18 @@ test("STT config routes Nova-3 vs Nova-2, omits hints on non-English calls, and 
   assert.match(buildRepeatRequestPhrase("ja-JP"), /もう一度/);
 });
 
-test("getVoiceForLanguage uses Chirp3-HD voices and localized greetings avoid raw English preset titles", () => {
+test("getVoiceForLanguage uses ElevenLabs Flash v2.5 and localized greetings avoid raw English preset titles", () => {
   assert.deepEqual(getVoiceForLanguage("zh-CN"), {
-    ttsProvider: "Google",
-    voice: "cmn-CN-Chirp3-HD-Aoede",
+    ttsProvider: "ElevenLabs",
+    voice: "21m00Tcm4TlvDq8ikWAM-flash_v2_5",
   });
   assert.deepEqual(getVoiceForLanguage("en-US"), {
-    ttsProvider: "Google",
-    voice: "en-US-Chirp3-HD-Aoede",
+    ttsProvider: "ElevenLabs",
+    voice: "21m00Tcm4TlvDq8ikWAM-flash_v2_5",
   });
   assert.deepEqual(getVoiceForLanguage("zh-TW"), {
-    ttsProvider: "Google",
-    voice: "cmn-TW-Wavenet-A",
+    ttsProvider: "ElevenLabs",
+    voice: "21m00Tcm4TlvDq8ikWAM-flash_v2_5",
   });
   const zhGreeting = buildLocalizedGreeting(
     "zh-CN",

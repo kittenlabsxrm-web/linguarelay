@@ -159,6 +159,7 @@ export interface Env {
   LLM_API_KEY?: string;
   LLM_MODEL?: string;
   ENFORCE_TWILIO_SIGNATURE?: string;
+  ENABLE_CALL_RECORDING?: string;
 }
 
 export interface TwilioRelayMessage {
