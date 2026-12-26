@@ -199,7 +199,7 @@ const HEDGE_PATTERNS = [
 
 const CONFIRM_PATTERNS = [
   /\b(confirm|confirmed|booked|reserved|yes,? we (do|can|accept|have)|total is|all-in|includes|including|exact|we accept large dogs|no fee|free cancellation|24 hours?|48 hours?|12 hours?)\b/i,
-  /(确认|已预约|没问题|可以|包含|总价|总共|免费取消|小时前|確認|已預約|沒問題|總價|總共|免費取消|小時前)/,
+  /(确认|已预约|没问题|可以|包含|全包|总价|总共|行吧|那就|定在|我们也接|能接|可以接|不要钱|免费|免费取消|小时前|確認|已預約|沒問題|總價|總共|免費取消|小時前)/,
   /(確定|承りました|大丈夫|可能|合計|税込|無料|キャンセル無料|時間前)/,
   /\b(confirmado|confirmamos|reservado|aceptamos|total es|incluye|cancelaci[oó]n gratis|sin cargo|24 horas)\b/i,
   /(확정|예약|가능합니다|총액|포함|무료 취소|24시간)/,
@@ -368,7 +368,7 @@ export function extractDeterministicCandidates(
       )
     ) {
       const priceMatch = text.match(/(\$\s?\d+(?:\.\d{2})?)|(€\s?\d+(?:\.\d{2})?)|(\d+\s?(?:dollars?|euros?|€|ドル|円|美元|d[oó]lares|달러|원|đô|đồng))/i);
-      const explicitAllIn = /(all[- ]in|including|includes|包含|共|合計|税込|todo incluido|포함|총액|tout compris|inklusive|tutto incluso|tudo incluído|bao gồm)/i.test(text);
+      const explicitAllIn = /(all[- ]in|including|includes|包含|全包|共|合計|税込|todo incluido|포함|총액|tout compris|inklusive|tutto incluso|tudo incluído|bao gồm)/i.test(text);
       const isBaseOnly =
         /(base price|starting at|before|plus|extra|depends|基础价|基礎價|起步价|另外算|另計|看情况|基本料金|別途|毛質によ|precio base|depende|m[aá]s cargo|기본 요금|추가 요금|달라질 수|prix de base|dépend|basispreis|hängt ab|prezzo base|dipende|preço base|giá cơ bản|tùy thuộc)/i.test(
           text
@@ -392,7 +392,7 @@ export function extractDeterministicCandidates(
 
     // Boolean acceptance (12 languages; ignore pure pricing/surcharge mentions)
     const isBooleanAcceptanceContext =
-      /(accept|allow|take|welcome|refuse|decline|don't accept|do not accept|no large dogs|cannot do|can't do|indoor|quiet|away from the bar|patio|available|reserved|接受|可以|没问题|沒問題|不接受|大丈夫|可能|対応|ok|aceptamos|permitimos|가능|받습니다|acceptons|akzeptieren|accettiamo|aceitamos|chấp nhận)/i.test(
+      /(accept|allow|take|welcome|refuse|decline|don't accept|do not accept|no large dogs|cannot do|can't do|indoor|quiet|away from the bar|patio|available|reserved|接受|可以|没问题|沒問題|不接受|能接|也接|接大狗|大丈夫|可能|対応|ok|aceptamos|permitimos|가능|받습니다|acceptons|akzeptieren|accettiamo|aceitamos|chấp nhận)/i.test(
         text
       );
     if (

@@ -40,6 +40,7 @@ export function getVoiceForLanguage(language: string): { ttsProvider: string; vo
 
 const PRESET_TITLE_LOCALIZATIONS: Record<string, Record<string, string>> = {
   "Dog Bath & Grooming Appointment": {
+    "en-US": "a dog grooming appointment",
     "zh-CN": "狗狗洗澡美容预约",
     "zh-TW": "狗狗洗澡美容預約",
     "ja-JP": "犬のシャンプーとトリミング予約",
@@ -53,6 +54,7 @@ const PRESET_TITLE_LOCALIZATIONS: Record<string, Record<string, string>> = {
     "vi-VN": "lịch tắm và cắt tỉa cho chó",
   },
   "Brake & Oil Checkup": {
+    "en-US": "a brake and oil checkup",
     "zh-CN": "刹车和机油检查",
     "zh-TW": "煞車和機油檢查",
     "ja-JP": "ブレーキとオイル点検",
@@ -66,6 +68,7 @@ const PRESET_TITLE_LOCALIZATIONS: Record<string, Record<string, string>> = {
     "vi-VN": "kiểm tra phanh và dầu",
   },
   "Quiet Indoor Dinner Table": {
+    "en-US": "a quiet dinner reservation",
     "zh-CN": "安静的室内晚餐订位",
     "zh-TW": "安靜的室內晚餐訂位",
     "ja-JP": "静かな店内ディナーの予約",

@@ -356,3 +356,25 @@ test("detectSpokenLanguage identifies major scripts and ignores short ambiguous 
   assert.equal(detectSpokenLanguage("OK"), null);
   assert.equal(detectSpokenLanguage("anything", "ja"), "ja-JP");
 });
+
+test("casual spoken Chinese confirmation confirms all 4 slots cleanly", () => {
+  let slots = createPresetSlots("pet-grooming", NOW);
+  slots = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "行吧，那就周四下午两点，65磅金毛我们也接，全包75美元。",
+    "leg_zh_casual",
+    NOW
+  );
+  slots = reconcileSlotsFromUtterance(
+    slots,
+    "callee",
+    "提前24小时取消不要钱，临时取消收20。",
+    "leg_zh_casual",
+    NOW
+  );
+  const summary = computeGapSummary(slots);
+  assert.equal(summary.confirmed, 4);
+  assert.equal(summary.ambiguous, 0);
+  assert.equal(summary.conflict, 0);
+});
