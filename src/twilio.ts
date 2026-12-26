@@ -9,13 +9,38 @@ function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-export function getVoiceForLanguage(_language: string): { ttsProvider: string; voice: string } {
-  // Twilio's built-in ElevenLabs Flash v2.5 (~75ms latency, multilingual across all 12 locales,
-  // zero external API key required).
-  return {
-    ttsProvider: "ElevenLabs",
-    voice: "21m00Tcm4TlvDq8ikWAM-flash_v2_5",
-  };
+export function getVoiceForLanguage(language: string): { ttsProvider: string; voice: string } {
+  // Use native ElevenLabs Flash v2.5 (~75ms) for English, and native Google Chirp3-HD
+  // for non-English locales so Mandarin/Japanese/etc. never carry a foreign accent.
+  switch (language) {
+    case "zh-CN":
+      return { ttsProvider: "Google", voice: "cmn-CN-Chirp3-HD-Aoede" };
+    case "zh-TW":
+      return { ttsProvider: "Google", voice: "cmn-TW-Wavenet-A" };
+    case "ja-JP":
+      return { ttsProvider: "Google", voice: "ja-JP-Chirp3-HD-Kore" };
+    case "ko-KR":
+      return { ttsProvider: "Google", voice: "ko-KR-Chirp3-HD-Aoede" };
+    case "es-US":
+      return { ttsProvider: "Google", voice: "es-US-Chirp3-HD-Aoede" };
+    case "fr-FR":
+      return { ttsProvider: "Google", voice: "fr-FR-Chirp3-HD-Aoede" };
+    case "de-DE":
+      return { ttsProvider: "Google", voice: "de-DE-Chirp3-HD-Aoede" };
+    case "it-IT":
+      return { ttsProvider: "Google", voice: "it-IT-Chirp3-HD-Aoede" };
+    case "pt-BR":
+      return { ttsProvider: "Google", voice: "pt-BR-Chirp3-HD-Aoede" };
+    case "hi-IN":
+      return { ttsProvider: "Google", voice: "hi-IN-Chirp3-HD-Aoede" };
+    case "vi-VN":
+      return { ttsProvider: "Google", voice: "vi-VN-Chirp3-HD-Aoede" };
+    default:
+      return {
+        ttsProvider: "ElevenLabs",
+        voice: "21m00Tcm4TlvDq8ikWAM-flash_v2_5",
+      };
+  }
 }
 
 const PRESET_TITLE_LOCALIZATIONS: Record<string, Record<string, string>> = {

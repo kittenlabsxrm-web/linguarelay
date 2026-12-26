@@ -67,9 +67,10 @@ const UI_COPY = {
     langToggle: "EN",
     newTask: "换个任务",
     heroTitle: "选一个场景，直接开始打电话",
-    heroSub: "不用选语言，接通后说中文、英文或其他语言都会自动识别并实时核对清单。",
+    heroSub: "你在网页看中文、发中文指令；AI 用地道英语替你打给美国商家，并把对方原话实时翻成中文核对。",
     requesterLabel: "你的名字",
-    autoLangPill: "🌐 语言自动识别（中 / 英 / 日 / 韩 等）",
+    autoLangPill: "🌐 网页中文 · 电话默认英语（自动多语识别）",
+    roleplayGuide: "角色说明：手机上你扮演「宠物店/商家前台」（直接说英文即可）；网页上你是「顾客本人」，看实时中文翻译并悄悄发中文指令。",
     createBtn: "生成配对码并开始",
     advancedSummary: "更多设置（自定义场景、号码、手动指定语言）",
     lblTitle: "任务标题",
@@ -83,7 +84,7 @@ const UI_COPY = {
     dialEyebrow: "用手机拨打下面号码，按提示输入 4 位配对码即可测试",
     copyBtn: "复制号码+PIN",
     copiedToast: "已复制拨号信息",
-    recBadge: "双声道录音已开",
+    recBadge: "实时双语转写",
     endCall: "挂断",
     transcriptHeading: "实时对话字幕",
     repeatBtn: "请对方重说",
@@ -148,6 +149,7 @@ const UI_COPY = {
     heroSub: "No language setup needed. Speak English, Chinese, or another supported language and it adapts automatically.",
     requesterLabel: "Your name",
     autoLangPill: "🌐 Auto-Detect Language (12 languages)",
+    roleplayGuide: "Roleplay: On your phone, act as the business receptionist; in this browser, you are the customer watching live translations & sending private whispers.",
     createBtn: "Get Pairing PIN & Start",
     advancedSummary: "More options (custom task, phone, manual language override)",
     lblTitle: "Task title",
@@ -161,7 +163,7 @@ const UI_COPY = {
     dialEyebrow: "Dial the number below and enter the 4-digit PIN when prompted",
     copyBtn: "Copy Number + PIN",
     copiedToast: "Copied dial info",
-    recBadge: "Dual recording ON",
+    recBadge: "Live transcript",
     endCall: "End Call",
     transcriptHeading: "Live Transcript",
     repeatBtn: "Ask Repeat",
@@ -369,6 +371,7 @@ function applyUiLanguage() {
   $("lblMaxShift").textContent = c.lblMaxShift;
   $("lblRealTwilio").textContent = c.lblRealTwilio;
   $("dialEyebrow").textContent = c.dialEyebrow;
+  $("roleplayGuide").textContent = c.roleplayGuide;
   $("copyDialBtn").textContent = c.copyBtn;
   $("recBadge").textContent = c.recBadge;
   $("endCallBtn").textContent = c.endCall;

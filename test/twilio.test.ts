@@ -125,18 +125,18 @@ test("STT config routes Nova-3 vs Nova-2, omits hints on non-English calls, and 
   assert.match(buildRepeatRequestPhrase("ja-JP"), /もう一度/);
 });
 
-test("getVoiceForLanguage uses ElevenLabs Flash v2.5 and localized greetings avoid raw English preset titles", () => {
-  assert.deepEqual(getVoiceForLanguage("zh-CN"), {
-    ttsProvider: "ElevenLabs",
-    voice: "21m00Tcm4TlvDq8ikWAM-flash_v2_5",
-  });
+test("getVoiceForLanguage uses native ElevenLabs EN and Chirp3-HD non-English voices", () => {
   assert.deepEqual(getVoiceForLanguage("en-US"), {
     ttsProvider: "ElevenLabs",
     voice: "21m00Tcm4TlvDq8ikWAM-flash_v2_5",
   });
+  assert.deepEqual(getVoiceForLanguage("zh-CN"), {
+    ttsProvider: "Google",
+    voice: "cmn-CN-Chirp3-HD-Aoede",
+  });
   assert.deepEqual(getVoiceForLanguage("zh-TW"), {
-    ttsProvider: "ElevenLabs",
-    voice: "21m00Tcm4TlvDq8ikWAM-flash_v2_5",
+    ttsProvider: "Google",
+    voice: "cmn-TW-Wavenet-A",
   });
   const zhGreeting = buildLocalizedGreeting(
     "zh-CN",

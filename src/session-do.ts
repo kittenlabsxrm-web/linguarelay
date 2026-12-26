@@ -249,13 +249,9 @@ export class TaskSessionDO extends DurableObject<Env> {
     const requestedTarget = (input.targetLanguage || "auto").trim();
     const autoDetectLanguage =
       requestedTarget === "auto" || !SUPPORTED_LANGUAGE_CODES.has(requestedTarget);
-    // Deepgram Nova-3 "multi" does not cover Mandarin, so bootstrap Chinese users on their
-    // native Mandarin model while keeping auto-switching armed for English/other replies.
-    const bootstrapTarget = autoDetectLanguage
-      ? nativeLanguage === "zh-CN" || nativeLanguage === "zh-TW"
-        ? nativeLanguage
-        : "en-US"
-      : requestedTarget;
+    // Bootstrap auto-detect calls on en-US (native ElevenLabs Flash v2.5 + Deepgram nova-3 multi)
+    // so non-English browser users immediately experience cross-language phone calling.
+    const bootstrapTarget = autoDetectLanguage ? "en-US" : requestedTarget;
 
     const task: TaskCard = {
       id: input.id,
