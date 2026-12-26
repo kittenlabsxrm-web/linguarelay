@@ -227,24 +227,18 @@ export function getSttConfigForLanguage(
   codeSwitchMulti = false
 ): {
   transcriptionProvider: string;
-  speechModel: string;
+  speechModel?: string;
   transcriptionLanguage: string;
   ttsLanguage: string;
 } {
-  // Deepgram nova-2-general drops/stalls Mandarin telephony audio, so route Chinese
-  // locales to Google Cloud STT "long" (with zero hints) for reliable recognition.
-  if (language === "zh-CN" || language === "zh-TW") {
-    return {
-      transcriptionProvider: "google",
-      speechModel: "long",
-      transcriptionLanguage: language,
-      ttsLanguage: language,
-    };
-  }
+  // Always use Deepgram: Twilio restricts transcriptionProvider="google" to legacy
+  // ConversationRelay accounts created before Sept 12, 2025. For non-NOVA3 languages
+  // (including Chinese/CJK), omit speechModel so Twilio auto-selects the newest
+  // supported Deepgram model without throwing an Application Error.
   const useNova3 = NOVA3_LANGUAGES.has(language);
   return {
     transcriptionProvider: "deepgram",
-    speechModel: useNova3 ? "nova-3-general" : "nova-2-general",
+    speechModel: useNova3 ? "nova-3-general" : undefined,
     transcriptionLanguage: useNova3 && codeSwitchMulti ? "multi" : language,
     ttsLanguage: language,
   };
@@ -338,6 +332,9 @@ export function buildConversationRelayTwiml(opts: ConversationRelayTwimlOptions)
     )
     .join("\n");
 
+  const speechModelAttr = stt.speechModel
+    ? `\n      speechModel="${escapeXml(stt.speechModel)}"`
+    : "";
   const hintsAttr = opts.hints ? `\n      hints="${escapeXml(opts.hints)}"` : "";
   const recordingBlock = opts.recordingStatusCallbackUrl
     ? `  <Start>\n    <Recording channels="dual" recordingStatusCallback="${escapeXml(opts.recordingStatusCallbackUrl)}" recordingStatusCallbackEvent="completed" />\n  </Start>\n`
@@ -352,15 +349,13 @@ ${recordingBlock}  <Connect action="${escapeXml(opts.actionUrl)}">
       ttsProvider="${escapeXml(ttsProvider)}"
       voice="${escapeXml(voice)}"
       ttsLanguage="${escapeXml(stt.ttsLanguage)}"
-      transcriptionProvider="${escapeXml(stt.transcriptionProvider)}"
-      speechModel="${escapeXml(stt.speechModel)}"
+      transcriptionProvider="${escapeXml(stt.transcriptionProvider)}"${speechModelAttr}
       transcriptionLanguage="${escapeXml(stt.transcriptionLanguage)}"
       language="${escapeXml(opts.language)}"${hintsAttr}
       welcomeGreetingInterruptible="any"
       interruptible="any"
       preemptible="true"
-      turnDetection="false"
-      speechTimeout="700">
+      turnDetection="false">
 ${params}
     </ConversationRelay>
   </Connect>

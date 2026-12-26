@@ -26,7 +26,7 @@ test("buildConversationRelayTwiml emits valid ConversationRelay XML with disclos
   assert.match(xml, /welcomeGreetingInterruptible="any"/);
   assert.match(xml, /interruptible="any"/);
   assert.match(xml, /turnDetection="false"/);
-  assert.match(xml, /speechTimeout="700"/);
+  assert.doesNotMatch(xml, /speechTimeout=/);
   assert.match(xml, /ttsProvider="ElevenLabs"/);
   assert.match(xml, /21m00Tcm4TlvDq8ikWAM-flash_v2_5/);
   assert.match(xml, /AI assistant/);
@@ -97,16 +97,30 @@ test("STT config routes Nova-3 vs Nova-2, omits hints on non-English calls, and 
   assert.equal(en.transcriptionLanguage, "multi");
   const ja = getSttConfigForLanguage("ja-JP", true);
   assert.equal(ja.transcriptionProvider, "deepgram");
-  assert.equal(ja.speechModel, "nova-2-general");
+  assert.equal(ja.speechModel, undefined);
   assert.equal(ja.transcriptionLanguage, "ja-JP");
   const zh = getSttConfigForLanguage("zh-CN", true);
-  assert.equal(zh.transcriptionProvider, "google");
-  assert.equal(zh.speechModel, "long");
+  assert.equal(zh.transcriptionProvider, "deepgram");
+  assert.equal(zh.speechModel, undefined);
   assert.equal(zh.transcriptionLanguage, "zh-CN");
   const zhTw = getSttConfigForLanguage("zh-TW", true);
-  assert.equal(zhTw.transcriptionProvider, "google");
-  assert.equal(zhTw.speechModel, "long");
+  assert.equal(zhTw.transcriptionProvider, "deepgram");
+  assert.equal(zhTw.speechModel, undefined);
   assert.equal(zhTw.transcriptionLanguage, "zh-TW");
+
+  const zhXml = buildConversationRelayTwiml({
+    wsUrl: "wss://example.workers.dev/ws/twilio/task_zh",
+    actionUrl: "https://example.workers.dev/twilio/status?taskId=task_zh",
+    welcomeGreeting: "你好！",
+    language: "zh-CN",
+  });
+  assert.match(zhXml, /transcriptionProvider="deepgram"/);
+  assert.match(zhXml, /transcriptionLanguage="zh-CN"/);
+  assert.match(zhXml, /ttsProvider="Google"/);
+  assert.match(zhXml, /voice="cmn-CN-Chirp3-HD-Aoede"/);
+  assert.doesNotMatch(zhXml, /speechModel=/);
+  assert.doesNotMatch(zhXml, /hints=/);
+  assert.doesNotMatch(zhXml, /speechTimeout=/);
 
   const hints = buildDynamicHints({
     businessName: "Paws & Suds",
