@@ -101,11 +101,11 @@ test("STT config routes Nova-3 vs Nova-2, omits hints on non-English calls, and 
   assert.equal(ja.transcriptionLanguage, "ja-JP");
   const zh = getSttConfigForLanguage("zh-CN", true);
   assert.equal(zh.transcriptionProvider, "deepgram");
-  assert.equal(zh.speechModel, "nova-2-general");
+  assert.equal(zh.speechModel, "nova-3-general");
   assert.equal(zh.transcriptionLanguage, "zh-CN");
   const zhTw = getSttConfigForLanguage("zh-TW", true);
   assert.equal(zhTw.transcriptionProvider, "deepgram");
-  assert.equal(zhTw.speechModel, "nova-2-general");
+  assert.equal(zhTw.speechModel, "nova-3-general");
   assert.equal(zhTw.transcriptionLanguage, "zh-TW");
 
   const zhXml = buildConversationRelayTwiml({
@@ -115,7 +115,7 @@ test("STT config routes Nova-3 vs Nova-2, omits hints on non-English calls, and 
     language: "zh-CN",
   });
   assert.match(zhXml, /transcriptionProvider="deepgram"/);
-  assert.match(zhXml, /speechModel="nova-2-general"/);
+  assert.match(zhXml, /speechModel="nova-3-general"/);
   assert.match(zhXml, /transcriptionLanguage="zh-CN"/);
   assert.match(zhXml, /ttsProvider="Google"/);
   assert.match(zhXml, /voice="cmn-CN-Chirp3-HD-Aoede"/);

@@ -775,6 +775,9 @@ export class TaskSessionDO extends DurableObject<Env> {
       return snap;
     }
 
+    const prevAssistantText =
+      [...this.readTranscripts()].reverse().find((t) => t.speaker === "agent")?.originalText ?? "";
+
     // Fast-path evidence reconciliation on live Twilio calls:
     // run deterministic extraction synchronously (~0.5ms), start TTS LLM stream immediately,
     // and defer hybrid LLM extraction into waitUntil so callers never sit through serial dead air.
@@ -787,7 +790,8 @@ export class TaskSessionDO extends DurableObject<Env> {
             currentSlots,
             calleeText,
             legId,
-            now
+            now,
+            prevAssistantText
           );
     const reconciledSlots = currentSlots.map((slot) => {
       const match = candidates.find((c) => c.slotKey === slot.key);
@@ -803,7 +807,8 @@ export class TaskSessionDO extends DurableObject<Env> {
           slotsSnapshot,
           calleeText,
           legId,
-          now
+          now,
+          prevAssistantText
         ).then((hybridCandidates) => {
           if (hybridCandidates.length === 0) return;
           const latestSlots = this.readSlots();
@@ -824,6 +829,18 @@ export class TaskSessionDO extends DurableObject<Env> {
                   ...slot,
                   status: "ambiguous" as const,
                   proposedChange: match.extractedValue,
+                  updatedAt: now,
+                };
+              }
+              if (
+                !match.hedged &&
+                slot.status === "confirmed" &&
+                match.extractedValue.length > (slot.confirmedValue?.length ?? 0)
+              ) {
+                changed = true;
+                return {
+                  ...slot,
+                  confirmedValue: match.extractedValue,
                   updatedAt: now,
                 };
               }

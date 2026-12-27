@@ -305,9 +305,13 @@ export async function extractHybridSlotCandidates(
   slots: ChecklistSlot[],
   calleeText: string,
   callLegId: string,
-  timestamp: string
+  timestamp: string,
+  prevAssistantText?: string
 ): Promise<SlotUpdateCandidate[]> {
   const deterministic = extractDeterministicCandidates(slots, calleeText, callLegId, timestamp);
+  const prevContextLine = prevAssistantText?.trim()
+    ? `Previous agent question: "${prevAssistantText.trim()}"\n`
+    : "";
   const resp = await fetchWithKeyFailover(
     env,
     {
@@ -318,11 +322,11 @@ export async function extractHybridSlotCandidates(
         {
           role: "system",
           content:
-            "Extract ONLY facts explicitly stated by the callee for the listed checklist keys. Output strict JSON array: [{\"slotKey\":\"...\",\"extractedValue\":\"...\",\"hedged\":boolean,\"explicitlyConfirmed\":boolean}]. Mark hedged=true for maybe/probably/around/base price/depends. Mark cancellation fees separately from total price. Output [] if nothing matches.",
+            "Extract ONLY facts explicitly stated by the callee for the listed checklist keys. Use the previous agent question to resolve short contextual answers (for example \"Yes\", \"Sure\", \"No\", \"接受吧\", \"可以\", \"100 to 200\", \"10 AM\") to the exact checklist key asked about. Output strict JSON array: [{\"slotKey\":\"...\",\"extractedValue\":\"...\",\"hedged\":boolean,\"explicitlyConfirmed\":boolean}]. Mark hedged=true and explicitlyConfirmed=false for maybe/probably/around/base price/depends or price ranges/estimates (such as \"100 to 200\" or \"about 100\"). Capture complete time details including both day and clock time when stated (for example \"Tuesday morning at 10 AM\"). Mark cancellation fees separately from total price. Output [] if nothing matches.",
         },
         {
           role: "user",
-          content: `Checklist keys: ${slots.map((s) => `${s.key} (${s.kind}: ${s.label})`).join(", ")}\nCallee said: "${calleeText}"`,
+          content: `Checklist keys: ${slots.map((s) => `${s.key} (${s.kind}: ${s.label})`).join(", ")}\n${prevContextLine}Callee said: "${calleeText}"`,
         },
       ],
     },

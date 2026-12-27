@@ -222,6 +222,11 @@ export const NOVA3_LANGUAGES = new Set([
   "hi-IN",
 ]);
 
+export const NOVA3_MONOLINGUAL_LANGUAGES = new Set([
+  "zh-CN",
+  "zh-TW",
+]);
+
 export function getSttConfigForLanguage(
   language: string,
   codeSwitchMulti = false
@@ -232,13 +237,14 @@ export function getSttConfigForLanguage(
   ttsLanguage: string;
 } {
   // Always use Deepgram: Twilio restricts transcriptionProvider="google" to legacy
-  // ConversationRelay accounts (64101). Use nova-3-general where supported and
-  // explicit nova-2-general (proven on real Mandarin calls) for remaining locales.
-  const useNova3 = NOVA3_LANGUAGES.has(language);
+  // ConversationRelay accounts (64101). Deepgram multi code-switching covers
+  // NOVA3_LANGUAGES only; Chinese locales use monolingual nova-3-general.
+  const useMultiNova3 = NOVA3_LANGUAGES.has(language);
+  const useMonoNova3 = NOVA3_MONOLINGUAL_LANGUAGES.has(language);
   return {
     transcriptionProvider: "deepgram",
-    speechModel: useNova3 ? "nova-3-general" : "nova-2-general",
-    transcriptionLanguage: useNova3 && codeSwitchMulti ? "multi" : language,
+    speechModel: useMultiNova3 || useMonoNova3 ? "nova-3-general" : "nova-2-general",
+    transcriptionLanguage: useMultiNova3 && codeSwitchMulti ? "multi" : language,
     ttsLanguage: language,
   };
 }
