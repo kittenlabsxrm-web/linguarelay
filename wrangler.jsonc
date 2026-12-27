@@ -29,6 +29,6 @@
     }
   },
   "vars": {
-    "ENABLE_CALL_RECORDING": "true"
+    "ENABLE_CALL_RECORDING": "false"
   }
 }
