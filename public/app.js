@@ -1,3 +1,13 @@
+const PHONE_CALL_LANGUAGES = new Set([
+  "en-US",
+  "es-US",
+  "fr-FR",
+  "de-DE",
+  "it-IT",
+  "pt-BR",
+  "hi-IN",
+]);
+
 function detectBrowserUiLang() {
   const nav = (navigator.language || "en-US").toLowerCase();
   return nav.startsWith("zh") ? "zh" : "en";
@@ -69,14 +79,14 @@ const UI_COPY = {
     heroTitle: "选一个场景，直接开始打电话",
     heroSub: "你在网页看中文、发中文指令；AI 用地道英语替你打给美国商家，并把对方原话实时翻成中文核对。",
     requesterLabel: "你的名字",
-    autoLangPill: "🌐 网页中文 · 电话默认英语（自动多语识别）",
+    autoLangPill: "🌐 网页支持中文翻译与悄悄话 · 电话使用流畅英语",
     roleplayGuide: "角色说明：手机上你扮演「宠物店/商家前台」（直接说英文即可）；网页上你是「顾客本人」，看实时中文翻译并悄悄发中文指令。",
     createBtn: "生成配对码并开始",
     advancedSummary: "更多设置（自定义场景、号码、手动指定语言）",
     lblTitle: "任务标题",
     lblBusiness: "商家名称",
     lblNativeLang: "我的控制台语言",
-    lblTargetLang: "电话语言（默认自动）",
+    lblTargetLang: "电话语音语言（默认英语 / 自动）",
     lblPhone: "对方号码（仅外呼模式需要）",
     lblMaxShift: "临近改期自动同意上限（分钟）",
     lblRealTwilio: "使用真实 Twilio 外呼（需白名单与鉴权）",
@@ -146,16 +156,16 @@ const UI_COPY = {
     langToggle: "中文",
     newTask: "New Task",
     heroTitle: "Pick a scenario and start calling",
-    heroSub: "No language setup needed. Speak English, Chinese, or another supported language and it adapts automatically.",
+    heroSub: "Read live transcripts and send private whispers in your language (Chinese, Spanish, Japanese, and more) while LinguaRelay calls businesses in fluent English.",
     requesterLabel: "Your name",
-    autoLangPill: "🌐 Auto-Detect Language (12 languages)",
+    autoLangPill: "🌐 12-Language Console · Fluent English Voice",
     roleplayGuide: "Roleplay: On your phone, act as the business receptionist; in this browser, you are the customer watching live translations & sending private whispers.",
     createBtn: "Get Pairing PIN & Start",
     advancedSummary: "More options (custom task, phone, manual language override)",
     lblTitle: "Task title",
     lblBusiness: "Business name",
     lblNativeLang: "My console language",
-    lblTargetLang: "Call language (default: Auto)",
+    lblTargetLang: "Call voice language (default: English / Auto)",
     lblPhone: "Target phone (outbound mode only)",
     lblMaxShift: "Max auto-approved time shift (min)",
     lblRealTwilio: "Use real Twilio outbound call (allowlist required)",
@@ -338,16 +348,20 @@ function populateLanguageDropdowns() {
   nativeSel.innerHTML = langOpts;
   nativeSel.value = state.meta.languages.some((l) => l.code === prevNative) ? prevNative : "en-US";
 
+  const targetOpts = state.meta.languages
+    .filter((l) => PHONE_CALL_LANGUAGES.has(l.code))
+    .map((l) => `<option value="${l.code}">${escapeHtml(l.label)}</option>`)
+    .join("");
   const targetSel = $("targetLangSelect");
   const prevTarget = targetSel.value || "auto";
-  targetSel.innerHTML = `<option value="auto">${escapeHtml(c.autoOption)}</option>${langOpts}`;
-  targetSel.value = prevTarget;
+  targetSel.innerHTML = `<option value="auto">${escapeHtml(c.autoOption)}</option>${targetOpts}`;
+  targetSel.value = prevTarget === "auto" || PHONE_CALL_LANGUAGES.has(prevTarget) ? prevTarget : "auto";
 
   const swSel = $("switchLangSelect");
   if (swSel) {
     const prevSw = swSel.value || "auto";
-    swSel.innerHTML = `<option value="auto">${escapeHtml(c.autoOption)}</option>${langOpts}`;
-    swSel.value = prevSw;
+    swSel.innerHTML = `<option value="auto">${escapeHtml(c.autoOption)}</option>${targetOpts}`;
+    swSel.value = prevSw === "auto" || PHONE_CALL_LANGUAGES.has(prevSw) ? prevSw : "auto";
   }
 }
 
