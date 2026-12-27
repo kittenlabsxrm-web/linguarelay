@@ -418,3 +418,44 @@ test("boolean slot polarity avoids false conflicts on equivalent confirmations a
   });
   assert.equal(reversed.status, "conflict");
 });
+
+test("time slot allows generic-to-specific same-day refinement and flags real clock conflicts", () => {
+  const slots = createPresetSlots("pet-grooming", NOW);
+  const appt = slots.find((s) => s.key === "appointment_time")!;
+  const vague = applyEvidenceToSlot(appt, {
+    slotKey: appt.key,
+    speaker: "callee",
+    quote: "Yes.",
+    extractedValue: "Thursday Afternoon Slot",
+    hedged: false,
+    explicitlyConfirmed: true,
+    timestamp: NOW,
+    callLegId: "leg_1",
+  });
+  assert.equal(vague.status, "confirmed");
+
+  const refined = applyEvidenceToSlot(vague, {
+    slotKey: appt.key,
+    speaker: "callee",
+    quote: "We can do Thursday at 3:00 PM.",
+    extractedValue: "Thursday at 3:00 PM",
+    hedged: false,
+    explicitlyConfirmed: true,
+    timestamp: NOW,
+    callLegId: "leg_1",
+  });
+  assert.equal(refined.status, "confirmed");
+  assert.equal(refined.confirmedValue, "Thursday at 3:00 PM");
+
+  const conflicting = applyEvidenceToSlot(refined, {
+    slotKey: appt.key,
+    speaker: "callee",
+    quote: "Actually Thursday at 5:00 PM.",
+    extractedValue: "Thursday at 5:00 PM",
+    hedged: false,
+    explicitlyConfirmed: true,
+    timestamp: NOW,
+    callLegId: "leg_1",
+  });
+  assert.equal(conflicting.status, "conflict");
+});

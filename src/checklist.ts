@@ -335,12 +335,34 @@ function normalizeBooleanPolarity(v: string): "yes" | "no" | null {
   return null;
 }
 
+function extractWeekday(v: string): string | null {
+  const en = v.match(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i);
+  if (en) return en[1].toLowerCase();
+  const zh = v.match(/周([一二三四五六日天])/);
+  if (zh) return `周${zh[1] === "天" ? "日" : zh[1]}`;
+  return null;
+}
+
+function hasClockTime(v: string): boolean {
+  return /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\d{1,2}\s*点/i.test(v);
+}
+
+function isTimeRefinement(existing: string, incoming: string): boolean {
+  if (hasClockTime(existing) || !hasClockTime(incoming)) return false;
+  const dayA = extractWeekday(existing);
+  const dayB = extractWeekday(incoming);
+  return dayA === null || dayB === null || dayA === dayB;
+}
+
 function valuesAgree(kind: ChecklistSlot["kind"], existing: string, incoming: string): boolean {
   if (normalizeValue(existing) === normalizeValue(incoming)) return true;
   if (kind === "boolean") {
     const a = normalizeBooleanPolarity(existing);
     const b = normalizeBooleanPolarity(incoming);
     if (a !== null && b !== null && a === b) return true;
+  }
+  if (kind === "time" && isTimeRefinement(existing, incoming)) {
+    return true;
   }
   return false;
 }
