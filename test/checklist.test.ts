@@ -378,3 +378,43 @@ test("casual spoken Chinese confirmation confirms all 4 slots cleanly", () => {
   assert.equal(summary.ambiguous, 0);
   assert.equal(summary.conflict, 0);
 });
+
+test("boolean slot polarity avoids false conflicts on equivalent confirmations and catches reversals", () => {
+  const slots = createPresetSlots("pet-grooming", NOW);
+  const largeDog = slots.find((s) => s.key === "large_dog_accepted")!;
+  const confirmed = applyEvidenceToSlot(largeDog, {
+    slotKey: largeDog.key,
+    speaker: "callee",
+    quote: "Yes.",
+    extractedValue: "Yes",
+    hedged: false,
+    explicitlyConfirmed: true,
+    timestamp: NOW,
+    callLegId: "leg_1",
+  });
+  assert.equal(confirmed.status, "confirmed");
+
+  const reworded = applyEvidenceToSlot(confirmed, {
+    slotKey: largeDog.key,
+    speaker: "callee",
+    quote: "We can do Thursday at 3:00 PM, $75 all-in total including the large dog surcharge.",
+    extractedValue: "Accepted (large dog ok)",
+    hedged: false,
+    explicitlyConfirmed: true,
+    timestamp: NOW,
+    callLegId: "leg_1",
+  });
+  assert.equal(reworded.status, "confirmed");
+
+  const reversed = applyEvidenceToSlot(reworded, {
+    slotKey: largeDog.key,
+    speaker: "callee",
+    quote: "Actually, no, we cannot accept large dogs.",
+    extractedValue: "No, we cannot accept large dogs",
+    hedged: false,
+    explicitlyConfirmed: true,
+    timestamp: NOW,
+    callLegId: "leg_1",
+  });
+  assert.equal(reversed.status, "conflict");
+});

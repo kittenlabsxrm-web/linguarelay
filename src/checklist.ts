@@ -269,7 +269,7 @@ export function applyEvidenceToSlot(
   if (
     slot.status === "confirmed" &&
     slot.confirmedValue &&
-    normalizeValue(slot.confirmedValue) !== normalizeValue(candidate.extractedValue)
+    !valuesAgree(slot.kind, slot.confirmedValue, candidate.extractedValue)
   ) {
     return {
       ...slot,
@@ -308,6 +308,41 @@ export function applyEvidenceToSlot(
 
 function normalizeValue(v: string): string {
   return v.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function normalizeBooleanPolarity(v: string): "yes" | "no" | null {
+  const trimmed = v.trim();
+  if (
+    /\b(no|nope|not accepted|don't accept|do not accept|cannot|can't|unable|decline|refuse)\b/i.test(
+      trimmed
+    ) ||
+    /^(不|不能|不接|不行|没法)/.test(trimmed)
+  ) {
+    // Allow positive phrase "no problem" without treating it as negative
+    if (/\bno problem\b/i.test(trimmed) && !/\b(not accepted|cannot|can't|decline|refuse)\b/i.test(trimmed)) {
+      return "yes";
+    }
+    return "no";
+  }
+  if (
+    /\b(yes|yeah|yep|sure|ok|okay|accept|accepted|confirmed|true|welcome|happy to|no problem)\b/i.test(
+      trimmed
+    ) ||
+    /^(可以|接受|没问题|行|是的|好|能接)/.test(trimmed)
+  ) {
+    return "yes";
+  }
+  return null;
+}
+
+function valuesAgree(kind: ChecklistSlot["kind"], existing: string, incoming: string): boolean {
+  if (normalizeValue(existing) === normalizeValue(incoming)) return true;
+  if (kind === "boolean") {
+    const a = normalizeBooleanPolarity(existing);
+    const b = normalizeBooleanPolarity(incoming);
+    if (a !== null && b !== null && a === b) return true;
+  }
+  return false;
 }
 
 /**
