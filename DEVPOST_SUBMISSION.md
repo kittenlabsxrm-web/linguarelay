@@ -15,6 +15,7 @@ Track 1: The Voice AI Agent
 - **Live Demo URL**: https://linguarelay.kittenlabs-hq.workers.dev
 - **Live Judge Phone Number**: `+1 (830) 445-7314` (enter the 4-digit pairing PIN from the web console)
 - **GitHub Repository**: https://github.com/kittenlabsxrm-web/linguarelay
+- **Demo Video**: https://youtu.be/6c1yu7Pmmb4
 
 ## Built With
 `twilio`, `twilio-conversationrelay`, `cloudflare-workers`, `durable-objects`, `sqlite`, `deepgram`, `elevenlabs-flash-v2.5`, `google-chirp3-hd`, `groq`, `qwen`, `typescript`, `websockets`
